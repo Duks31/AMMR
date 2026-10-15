@@ -69,8 +69,6 @@ private:
     if(!arm_move_group_){
       arm_move_group_ = std::make_shared<moveit::planning_interface::MoveGroupInterface>(shared_from_this(), "arm");
       
-      // CLAUDE'S OPEN-LOOP FIX: Force MoveIt to plan paths that take 10x longer, 
-      // matching RViz and giving Gazebo physics time to actually arrive!
       arm_move_group_->setMaxVelocityScalingFactor(0.1);
       arm_move_group_->setMaxAccelerationScalingFactor(0.1);
       
