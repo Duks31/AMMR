@@ -5,7 +5,7 @@
   <version>0.0.1</version>
   <description>
     Perception package for cika AMR.
-    Waste detection (YOLOv8) + binary classification (EfficientNet-B0 / ResNet50)
+    Waste detection (YOLOv8) + binary classification
     using OAK-D Lite RGB-D camera. Publishes WasteDetectionArray with 3D positions
     in base_link frame for downstream task manager and manipulator packages.
   </description>

@@ -81,6 +81,10 @@ The task manager bridges perception, navigation, and manipulation through a five
 - **VERIFYING** — confirms the target is still visible over 5 consecutive detection frames (~3 seconds) before committing to a pick
 - **PICKING** — sends a `PickAndDispose` action goal to `cika_manipulator`
 
+```bash
+Note: Not yet validated end-to-end on the hardware.
+``` 
+
 ## Visualization (Foxglove Studio)
 
 Foxglove Studio is installed system-wide via apt and launched standalone — no ROS2 launch file is needed.

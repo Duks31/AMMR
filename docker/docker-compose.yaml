@@ -30,7 +30,7 @@ services:
     command: ros2 launch cika_navigation cika_nav.launch.py use_sim_time:=false
     restart: unless-stopped
 
-  # ── Perception: OAK-D Lite + YOLO + EfficientNet ─────────────────
+  # ── Perception: OAK-D Lite + YOLO ─────────────────
   cika_perception:
     image: cika_ros2:humble
     container_name: cika_perception
