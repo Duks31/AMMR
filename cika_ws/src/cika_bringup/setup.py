@@ -24,6 +24,8 @@ setup(
     license="TODO: License declaration",
     tests_require=["pytest"],
     entry_points={
-        "console_scripts": [],
+        "console_scripts": [
+            "sim_grasp_attacher = cika_bringup.sim_grasp_attacher:main",
+        ],
     },
 )
