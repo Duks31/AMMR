@@ -1,10 +1,11 @@
 # CIKA - Autonomous Mobile Manipulation Robot (AMMR) for Waste Collection and Sorting
 
-Cika is a skid-steer mobile robot with a 5-axis arm and an OAK-D Lite camera.
+Cika is a skid-steer mobile robot with a 6-DOF arm (five joints and a gripper)
+and an OAK-D Lite camera.
 It explores a building on its own, detects plastic and paper waste on the floor,
 drives up to it, picks it up and sorts it into one of two bins on its back.
-It runs on ROS 2 Humble: Nav2 and slam_toolbox for navigation, MoveIt 2 for the
-arm, and Ignition Gazebo Fortress for simulation.
+It runs on ROS 2 Humble: Nav2 and slam_toolbox for navigation, MoveIt 2 for
+the arm, and Ignition Gazebo Fortress for simulation.
 
 ### Contents
 
@@ -146,7 +147,7 @@ ros2 launch cika_task_manager cika_task_manager.launch.py use_sim_time:=true
 
 ``` bash
 # Teleop only (default)
-ros2 launch cika_bringup cika_real.launch.py nav:=false
+ros2 launch cika_bringup cika_real.launch.py
 
 # Compute launch
 ros2 launch cika_bringup cika_compute.launch.py 

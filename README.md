@@ -15,9 +15,9 @@ Cika is a 4WD skid-steer mobile robot with a 6-DOF arm that finds waste, classif
 - **Mobile base**: skid-steer drivetrain, RPLIDAR C1 for 360° scanning, OAK-D Lite for RGB-D and onboard neural inference
 - **Manipulator**:  6-DOF serial arm (MG966R servos + a NEMA-17 stepper for base yaw), driven by a PCA9685 PWM controller
 
-Control is split hierarchically: a Raspberry Pi runs ROS2 (Nav2, RTAB-Map, MoveIt2, perception), and talks over serial UART to two ESP32s, one for the drivetrain, one for the arm,  which handle the low-level PWM.
+Control is split hierarchically: a Raspberry Pi runs ROS2 (Nav2, SLAM Toolbox, MoveIt2, perception), and talks over serial UART to two ESP32s, one for the drivetrain, one for the arm,  which handle the low-level PWM.
 
-A five-state task manager (`IDLE → SELECTING → NAVIGATING → VERIFYING → PICKING`) ties perception, navigation, and manipulation together: it scores detections by combined detector confidence, sends the robot to the target, re-confirms it's still there over several frames before committing, then hands off to the arm.
+A task manager ties perception, navigation, and manipulation together. With nothing in view, the robot explores on its own, heading for the parts of the floor it hasn't looked at recently. When it spots waste, it drives to a point 1.3 m away and measures the object again while standing still, because one look from a moving robot isn't accurate enough. It then drives straight in until the object is within reach and hands the position to the arm, which picks it up and drops it in the plastic or the paper bin.
 
 ![cika](/static/ammr.png)
 
@@ -25,7 +25,7 @@ A five-state task manager (`IDLE → SELECTING → NAVIGATING → VERIFYING → 
 
 ## Engineering decisions that mattered
 
-**RTAB-Map over SLAM Toolbox.**: I ran both. SLAM Toolbox was the obvious first choice, but RTAB-Map's graph-based approach with appearance-based loop closure held up better on the fused odometry (wheel encoders + IMU + OAK-D Lite visual odometry) once the environment stopped being a clean lab floor. That's the version that shipped.
+**SLAM Toolbox over RTAB-Map.**: I ran RTAB-Map on the robot first, with visual odometry from the OAK-D Lite fused with the wheel encoders and the IMU. It was too heavy for the Raspberry Pi 4B alongside Nav2, MoveIt2 and perception, so I switched to SLAM Toolbox, which maps from the 2D lidar alone and is much lighter. The visual odometry went with it: odometry is now wheel encoders + IMU, and the OAK-D Lite only runs the YOLO inference. That's the version that shipped.
 
 **27+ sim iterations before the first working build.**: The design phase bounced between Gazebo and Fusion360 then model in Fusion, test the kinematics and drive behavior in Gazebo, find what breaks, go back. That loop is why the final chassis and arm geometry actually match what the drivetrain and manipulator can do, instead of looking right in CAD and failing on hardware.
 
@@ -48,11 +48,16 @@ I'm including the full metrics table rather than just the highlights, because th
 
 The object-detection mAP@0.5 is 38.9%. The confusion matrix below shows per-class results: the model misses a large share of objects, paper in particular, so detection quality limits how many items the arm gets to attempt.
 
-The navigation numbers are the honest weak point: 58.3% goal success rate against a mean heading error of 16.7° and localization error of 0.15 m. That traces mainly to skid-steer drivetrain slip and asymmetry feeding odometry drift. The Nav2 + RTAB-Map stack worked with the odometry it was given, but the odometry itself wasn't good enough. The root causes are mechanical (wheel bearings, motor bracket tolerances) as much as they are a localisation problem.
+The navigation numbers are the honest weak point: 58.3% goal success rate against a mean heading error of 16.7° and localization error of 0.15 m. That traces mainly to skid-steer drivetrain slip and asymmetry feeding odometry drift. The Nav2 + SLAM Toolbox stack worked with the odometry it was given, but the odometry itself wasn't good enough. The root causes are mechanical (wheel bearings, motor bracket tolerances) as much as they are a localisation problem.
 
 ![cika](/static/cika_training_curves.png)
 ![cika](/static/cika_occupancy_grid.png)
 ![cika](/static/cika_normalized_confusion_matrix.png)
+
+## Simulation
+
+Since the hardware trials, the full loop runs end to end in Gazebo. The robot explores a warehouse, finds all five waste items, including the ones that start out of view, and sorts each into the right bin. Picks land within about 2 cm of the object's true position. Getting there meant fixing problems that apply to the real robot too: waste next to a wall or a shelf is now approached from its open side, and the target is tracked in the odometry frame because SLAM corrections were moving it by up to half a metre. This version hasn't been tested on the hardware yet.
+
 ## Stack
 
-ROS2 Humble · Nav2 · RTAB-Map · MoveIt2 · YOLOv8 · OAK-D Lite (depthai v3) · RPLIDAR C1 · Extended Kalman Filter sensor fusion · Raspberry Pi 4B · ESP32 · ONNX / OpenVINO
+ROS2 Humble · Nav2 · SLAM Toolbox · MoveIt2 · YOLOv8 · OAK-D Lite (depthai v3) · RPLIDAR C1 · Extended Kalman Filter sensor fusion · Raspberry Pi 4B · ESP32 · ONNX / OpenVINO
