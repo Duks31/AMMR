@@ -1,24 +1,82 @@
-<!-- TODO: To be updated -->
-
 # CIKA - Autonomous Mobile Manipulation Robot (AMMR) for Waste Collection and Sorting
 
-## Project Structure 
+Cika is a skid-steer mobile robot with a 5-axis arm and an OAK-D Lite camera.
+It explores a building on its own, detects plastic and paper waste on the floor,
+drives up to it, picks it up and sorts it into one of two bins on its back.
+It runs on ROS 2 Humble: Nav2 and slam_toolbox for navigation, MoveIt 2 for the
+arm, and Ignition Gazebo Fortress for simulation.
+
+### Contents
+
+1. [Overview](#1-overview)
+2. [Quick start (simulation)](#2-quick-start-simulation)
+3. [Running in simulation](#3-running-in-simulation)
+4. [Running on the physical robot](#4-running-on-the-physical-robot)
+5. [How it works](#5-how-it-works)
+6. [Known limitations](#6-known-limitations)
+7. [Tools](#7-tools)
+
+## 1. Overview
+
+### Project structure
+
 ```
-amr_ws/src/
-├── cika_description/        # URDF, meshes, ros2_control config
-├── cika_bringup/            # Top-level launch files
+cika_ws/src/
+├── cika_description/        # URDF, meshes, ros2_control config, warehouse world
+├── cika_bringup/            # Top-level launch files, sim-only helper nodes
 ├── cika_navigation/         # Nav2, slam_toolbox, AMCL
-└── cika_manipulation/       # MoveIt2, arm planning, gripper
-└── cika_perception/         # Object detection, point cloud processing
-└── cika_task_manager/       # High-level task execution, state machine, connections to perception and navigation 
+├── cika_manipulator/        # MoveIt 2 config, task_server (pick / drop / rest)
+├── cika_perception/         # Waste detection (YOLOv8 on the OAK-D Lite)
+├── cika_task_manager/       # Mission state machine and exploration
+├── cika_hardware/           # ros2_control hardware interface for the base
+└── cika_hardware_arm/       # ros2_control hardware interface for the arm
 ```
 
-## Mapping and Navigation (simulation)
+### Build
 
-Mapping uses slam_toolbox; navigation uses Nav2 with AMCL on a saved 2D map
-(`.pgm` + `.yaml`). Maps are kept outside the repo, in `~/cika_maps/`.
+```bash
+cd cika_ws
+rosdep install --from-paths src --ignore-src -y
+colcon build
+source install/setup.bash
+```
 
-### 1. Build a map
+## 2. Quick start (simulation)
+
+The whole mission (explore, detect, drive up, pick, sort into a bin) runs with
+one launch:
+
+```bash
+ros2 launch cika_bringup cika_full_sim.launch.py mode:=slam mission:=true gui:=true
+```
+
+Gazebo and RViz open, and after about 25 s the robot starts working. The
+warehouse has three cans (plastic, bin 1), two cartons (paper, bin 2) and one
+non-recyclable item, which is never picked. Follow progress with:
+
+```bash
+ros2 topic echo /cika/task_state        # IDLE, EXPLORING, NAVIGATING, ... PICKING
+```
+
+The task manager logs every decision: target found, approach direction, pick
+position, "Done: plastic is in its bin", or why it gave up on a target. Clearing
+all five objects takes about 15 minutes of sim time.
+
+## 3. Running in simulation
+
+Launch arguments of `cika_full_sim.launch.py`:
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `mode` | `slam` | `slam` (build a map) or `navigation` (AMCL on a saved map) |
+| `gui` | `false` | show the Gazebo window |
+| `map` | `~/cika_maps/cika_map.yaml` | map for `mode:=navigation` |
+| `rviz` | `true` | start RViz |
+| `mission` | `false` | add the arm, the sim detector and the task manager |
+
+### Build a map
+
+Mapping uses slam_toolbox. Maps are kept outside the repo, in `~/cika_maps/`.
 
 ```bash
 ros2 launch cika_bringup cika_full_sim.launch.py mode:=slam gui:=true
@@ -40,7 +98,7 @@ the first map message arrives.
 > **Note:** saving again overwrites `~/cika_maps/cika_map.*`. Copy the old files
 > first, or save under a different name, if you want to keep a good map.
 
-### 2. Navigate on the saved map
+### Navigate on a saved map
 
 ```bash
 ros2 launch cika_bringup cika_full_sim.launch.py mode:=navigation gui:=true
@@ -53,7 +111,69 @@ starts elsewhere, set its pose with **2D Pose Estimate** in RViz before sending
 goals. If the map file is missing, the launch prints a hint and Nav2 will not
 localize.
 
-### How the navigation stack is wired
+### Waste collection mission
+
+```bash
+ros2 launch cika_bringup cika_full_sim.launch.py mode:=slam mission:=true gui:=true
+# without RViz:
+ros2 launch cika_bringup cika_full_sim.launch.py mode:=slam mission:=true rviz:=false
+```
+
+`mission:=true` adds, on top of the SLAM/navigation stack:
+
+| Node | Starts after | What it does |
+|---|---|---|
+| `move_group` + `task_server` (`cika_manipulator`) | 15 s | MoveIt 2 and the arm action server |
+| `sim_waste_detector` (`cika_bringup`) | 15 s | stand-in for the YOLO detector, see [Sim-only helpers](#sim-only-helpers-cika_bringup) |
+| `task_manager_node` (`cika_task_manager`) | 25 s | the mission state machine, see [Task manager](#task-manager) |
+
+The robot starts exploring as soon as Nav2 and the arm are up, and keeps
+patrolling after the floor is clear.
+
+### Running parts separately
+
+```bash
+# YOLOv8 detector on the simulated OAK-D Lite (instead of sim_waste_detector)
+ros2 launch cika_perception perception.launch.py backend:=sim use_sim_time:=true
+
+# Task manager on its own
+ros2 launch cika_task_manager cika_task_manager.launch.py use_sim_time:=true
+```
+
+## 4. Running on the physical robot
+
+### Base, navigation and perception
+
+``` bash
+# Teleop only (default)
+ros2 launch cika_bringup cika_real.launch.py nav:=false
+
+# Compute launch
+ros2 launch cika_bringup cika_compute.launch.py 
+
+# SLAM — build a map
+ros2 launch cika_navigation cika_nav.launch.py mode:=slam use_sim_time:=false
+
+# Save the map (from another terminal, while SLAM is running)
+ros2 run nav2_map_server map_saver_cli -f ~/cika_maps/cika_map \
+  --ros-args -p save_map_timeout:=10.0
+
+# Navigation — autonomous with saved map (default ~/cika_maps/cika_map.yaml)
+ros2 launch cika_navigation cika_nav.launch.py mode:=navigation use_sim_time:=false map:=~/cika_maps/cika_map.yaml
+
+# Perception: YOLOv8 inference on the physical OAK-D Lite
+ros2 launch cika_perception perception.launch.py backend:=hardware use_sim_time:=false
+
+# Task manager
+ros2 launch cika_task_manager cika_task_manager.launch.py use_sim_time:=false
+```
+
+## 5. How it works
+
+### Navigation stack
+
+Mapping uses slam_toolbox; navigation uses Nav2 with AMCL on a saved 2D map
+(`.pgm` + `.yaml`).
 
 - **Velocity:** Nav2 controller → `/cmd_vel_nav` → velocity_smoother →
   `/skid_steer_controller/cmd_vel_unstamped`. The behavior server (spin, back
@@ -68,26 +188,7 @@ localize.
   around `base_footprint`, which sits between the wheels. The lidar self-filter
   polygon (`laser_filter.yaml`) covers the same body.
 
-### Known limitations
-
-- The gaps between the shelving units (0.5–0.9 m) are narrower than the robot
-  (0.68 m), so Nav2 routes around the shelves, never between them.
-- An in-place spin moves the robot's centre by about 0.17 m that odometry does
-  not report. SLAM and AMCL correct for it.
-- Localization error is 4–22 cm in testing, largest in the south-east of the
-  warehouse.
-- The waste objects in `warehouse_world.sdf` are light dynamic bodies, so the
-  robot can push them aside if it touches them.
-
-## Perception
-
-```bash
-# Simulation: YOLOv8 detector, simulated OAK-D Lite
-ros2 launch cika_perception perception.launch.py backend:=sim use_sim_time:=true
-
-# Hardware: YOLOv8 inference on the physical OAK-D Lite
-ros2 launch cika_perception perception.launch.py backend:=hardware use_sim_time:=false
-```
+### Perception
 
 Perception runs in a single Python node, `inference_node` (DepthAI v3):
 
@@ -108,30 +209,122 @@ A debug image with bounding boxes and labels is published on `/cika/perception/d
 > (`perception_sim.yaml` / `perception_hardware.yaml`) — inference rate is 5 Hz in
 > sim and 2 Hz on hardware to stay within RPi 4B CPU limits.
 
+### Task manager
 
-## Task Manager
+`task_manager_node` (`cika_task_manager`) runs the mission. It needs Nav2
+(`navigate_to_pose`, `spin`, `drive_on_heading`, `backup`), the arm's
+`task_server` action, the `map` frame and the detections on
+`/cika/perception/waste_detections`. It waits until all of them are up.
+Parameters are in `cika_task_manager/config/task_manager.yaml`.
 
-```bash
-# Launch task manager (simulation)
-ros2 launch cika_task_manager cika_task_manager.launch.py use_sim_time:=true
-
-# Launch task manager (hardware)
-ros2 launch cika_task_manager cika_task_manager.launch.py use_sim_time:=false
+```
+IDLE ⇄ EXPLORING
+  └─detection─▶ NAVIGATING ─▶ ALIGNING ─▶ REFINING ─▶ APPROACHING ─▶ PICKING ─▶ IDLE
 ```
 
-The task manager bridges perception, navigation, and manipulation through a five-state machine:
+- **IDLE**: takes the nearest confident plastic or paper detection. Its position
+  is transformed from the camera into the `odom` frame and stored. From then on
+  the robot works from that stored point, because the level camera loses sight of
+  a floor object about 0.95 m away, before the robot is close enough to pick it.
+  The target is kept in `odom`, not `map`, because SLAM corrections move map
+  points by up to 0.5 m.
+- **EXPLORING**: with no target for 3 s, drives to the spot chosen by the
+  explorer and turns a full circle there to look around (see
+  [Exploration](#exploration)). A detection on the way stops the robot. It looks
+  again standing still, then takes the target, or explores on if the object
+  isn't confirmed.
+- **NAVIGATING**: Nav2 drives to a standoff point 1.3 m short of the object,
+  facing it. The approach direction is the one nearest to straight from the
+  robot along which the robot's footprint stays clear of the global costmap all
+  the way in to the pick point. Waste next to a wall or a rack is approached
+  from its open side.
+- **ALIGNING**: Nav2 stops within 25 cm and 29°, so the robot turns to face the
+  object and corrects to 1.3 m with Nav2's spin, drive and back-up behaviours.
+- **REFINING**: stands still and takes the median of the detections over 1.5 s.
+  If the object isn't seen, the target is dropped rather than picked blind.
+- **APPROACHING**: turns and drives straight until the object is 0.50 m ahead
+  of `base_footprint` and 4 cm left of centre (the turntable's range starts at
+  straight ahead, so an object right of centre would cost it a full turn).
+- **PICKING**: transforms the stored point into `base_link` and runs the arm:
+  task 3 (pick at x, y, z), then task 1 or 2 (drop into bin 1 for plastic, bin 2
+  for paper), then task 4 (rest). Afterwards both costmaps are cleared: the
+  depth camera marked the object from afar, and up close it is below the
+  camera's view, so the mark would never clear on its own.
 
-- **IDLE** — listens to `/cika/waste_detections_classified` and scores candidates by combined detector + classifier confidence
-- **SELECTING** — picks the highest-scoring detection with a valid 3D position and triggers navigation
-- **NAVIGATING** — sends a `NavigateToPose` goal to Nav2, stopping `approach_distance` (0.4 m) short of the object; retries once on failure before returning to IDLE
-- **VERIFYING** — confirms the target is still visible over 5 consecutive detection frames (~3 seconds) before committing to a pick
-- **PICKING** — sends a `PickAndDispose` action goal to `cika_manipulator`
+A target that fails (Nav2, approach, or pick) is ignored around where it was
+last seen for 120 s. Labels other than plastic and paper are never picked.
 
-```bash
-Note: Not yet validated end-to-end on the hardware.
-``` 
+### Exploration
 
-## Visualization (Foxglove Studio)
+`explorer.py` (`cika_task_manager`) chooses where to look next. The map is
+divided into 1 m cells, and the explorer remembers when the camera last looked
+at each one (within 0.9–3.5 m and the 69° field of view, not hidden behind an
+obstacle). A cell is worth visiting if it is free floor the camera hasn't looked
+at for 300 s, or unmapped space next to free floor that it has never looked at.
+The next spot is the one from which the most such cells are in view, minus one
+cell per metre of travel. It must be at least 0.8 m from obstacles and reachable
+through gaps wider than the robot, so it is never inside the rack aisles. Spots
+Nav2 fails to reach are skipped for 120 s, along with anything within 1.5 m of
+them. Set `explore: false` to turn exploration off.
+
+### Arm (task_server)
+
+`task_server` (`cika_manipulator`) is the `RobotarmTask` action server: task 3
+picks at an (x, y, z) in `base_link`, tasks 1 and 2 drop into bin 1 or 2, and
+task 4 returns to rest. It plans with MoveIt 2.
+
+- The turntable joint's range is 0 to 2π, with straight ahead at 0. The pick
+  solver wraps negative yaw seeds into that range, or objects right of centre
+  are unreachable.
+- Arm moves are retried up to 3 times when planning fails, so a random planning
+  failure doesn't leave the arm out of its rest pose.
+
+### Sim-only helpers (`cika_bringup`)
+
+- **`sim_waste_detector`**: publishes `WasteDetectionArray` on
+  `/cika/perception/waste_detections` in `oak_rgb_camera_optical_frame`, the same
+  topic and frame as the real `inference_node`. Positions come from Gazebo
+  (`/sim/dynamic_poses`). An object is reported only if the camera could see it:
+  its centre is inside the 640×480 image, it is 0.3–4.5 m away, and it is on the
+  floor. Noise is 1 cm per metre of range, and confidence drops with distance.
+  Use it to test the mission without the YOLO model.
+- **`sim_grasp_attacher`**: Gazebo friction can't hold an object in these jaws,
+  so the object is fixed to the gripper with a DetachableJoint. It is attached
+  only when the object's centre is between the jaws and the jaws pushed it or
+  stalled on it. It is released when the jaws open again.
+
+## 6. Known limitations
+
+### Simulation
+
+- The gaps between the shelving units (0.5–0.9 m) are narrower than the robot
+  (0.68 m), so Nav2 routes around the shelves, never between them.
+- An in-place spin moves the robot's centre by about 0.17 m that odometry does
+  not report. SLAM and AMCL correct for it.
+- Localization error is 4–22 cm in testing, largest in the south-east of the
+  warehouse.
+- The waste objects in `warehouse_world.sdf` are light dynamic bodies, so the
+  robot can push them aside if it touches them. Objects lower than the lidar and
+  closer than about 1 m are invisible to the costmaps, so Nav2 can drive over one
+  it hasn't seen.
+- The arm is open loop and has no grasp check, so a missed pick still reports
+  "Done". In testing about 1 pick in 10 missed. The object stays on the floor
+  and the patrol finds it and picks it again later.
+- Exploring takes 50–80 s per spot, including the full turn.
+- Bins are never emptied, and the mission has no end: the robot patrols until
+  stopped.
+- The mission has been tested with `mode:=slam` only.
+
+### Physical robot
+
+- The task manager and exploration have not been validated on the hardware yet.
+  Check the detection timestamps (the inference node should stamp with the
+  image time), `pick_lateral_offset`, and the gripper's open position
+  (`gripper_open_position`, 1.3 rad in the sim).
+
+## 7. Tools
+
+### Foxglove Studio
 
 Foxglove Studio is installed system-wide via apt and launched standalone — no ROS2 launch file is needed.
 
@@ -149,79 +342,3 @@ ros2 launch foxglove_bridge foxglove_bridge_launch.xml
 
 Then in Foxglove Studio, select **Open Connection → Foxglove WebSocket** and enter:
 ws://<_ip_address_>:8765
-
-## Physical Robot 
-
-``` bash
-# Teleop only (default)
-ros2 launch cika_bringup cika_real.launch.py nav:=false
-
-# Compute launch
-ros2 launch cika_bringup cika_compute.launch.py 
-
-# SLAM — build a map
-ros2 launch cika_navigation cika_nav.launch.py mode:=slam use_sim_time:=false
-
-# Save the map (from another terminal, while SLAM is running)
-ros2 run nav2_map_server map_saver_cli -f ~/cika_maps/cika_map \
-  --ros-args -p save_map_timeout:=10.0
-
-# Navigation — autonomous with saved map (default ~/cika_maps/cika_map.yaml)
-ros2 launch cika_navigation cika_nav.launch.py mode:=navigation use_sim_time:=false map:=~/cika_maps/cika_map.yaml
-```
-
-# Cika Hardware Arm — How to Run
-
-## 1. Upload Firmware to ESP32
-- Open `cika_arm_esp32.ino` in Arduino IDE
-- Board: `ESP32 Dev Module` | Port: `/dev/ttyUSB1`
-- Click Upload, then press EN/RESET on ESP32
-
-## 2. Give Port Permission
-```bash
-sudo chmod a+rw /dev/ttyUSB1
-```
-
-## 3. Build
-```bash
-cd ~/AMMR/cika_ws
-colcon build --packages-select cika_hardware_arm
-source install/setup.bash
-```
-
-## 4. Launch
-```bash
-ros2 launch cika_bringup cika_real_arm.launch.py
-```
-```bash
-pip install sudo apt install xvfb
-xvfb-run -a ros2 launch cika_manipulator moveit.launch.pi.py
-
-```bash
-ros2 run cika_manipulator paper_client 
-```
-
-## 5. Verify
-```bash
-ros2 control list_controllers
-```
-Expected:
-```
-joint_state_broadcaster   active
-arm_controller            active
-```
-
-## 6. Monitor ESP32 (optional)
-```bash
-screen /dev/ttyUSB1 115200
-# Close with: Ctrl+A then K → y
-```
-
----
-
-## If Something Goes Wrong
-| Problem | Fix |
-|---|---|
-| Port busy | Close Arduino Serial Monitor or screen |
-| Controllers fail | Unplug and replug ESP32, relaunch |
-| Wrong port | Change `ttyUSB1` to `ttyUSB0` in `cika_hardware_arm.cpp` and rebuild |
