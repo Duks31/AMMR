@@ -24,6 +24,10 @@ drives there and turns a full circle to look around, then calls visited():
 whatever the goal was chosen for counts as looked at, even if something
 blocked the view, so the robot never keeps returning to a place it can't see.
 
+With first_pass=True, floor counts as looked at once seen at all (no revisits):
+pick_goal() then returns None once the whole reachable map has been looked at,
+which is how the task manager knows the mission is done.
+
 Plain numpy, no ROS: the node owns subscriptions, TF and Nav2.
 """
 
@@ -50,7 +54,7 @@ class Explorer:
 
     def __init__(self, cell=1.0, view_range=3.5, view_min=0.9, hfov=1.2,
                  revisit_time=300.0, clearance=0.8, robot_radius=0.45, dist_weight=1.0,
-                 min_goal_dist=1.0, fail_time=120.0, fail_radius=1.5, step=0.5):
+                 min_goal_dist=1.0, fail_time=120.0, fail_radius=1.5, step=0.5, min_gain=4):
         self.cell = cell                  # m, side of a cell
         self.view_range = view_range      # m, the detector is reliable up to here
         self.view_min = view_min          # m, nearer floor is below the camera's view
@@ -63,6 +67,7 @@ class Explorer:
         self.fail_time = fail_time        # s, a goal Nav2 failed on is skipped this long...
         self.fail_radius = fail_radius    # m, ...with any other goal this close to it
         self.step = step                  # m, spacing of the candidate goals
+        self.min_gain = min_gain          # cells; a spot with fewer in view isn't worth the trip
 
         self.seen: dict[tuple[int, int], float] = {}  # cell → last time looked at
         self._failed: list[tuple[float, float, float]] = []  # (x, y, expiry)
@@ -138,7 +143,7 @@ class Explorer:
                 if self._line_of_sight(x, y, cx, cy):
                     self.seen[(i, j)] = now
 
-    def _interesting(self, now) -> np.ndarray:
+    def _interesting(self, now, first_pass=False) -> np.ndarray:
         """(ny, nx) bool: cells worth looking at."""
         ny, nx = self.free_frac.shape
         last = np.full((ny, nx), -np.inf)
@@ -146,7 +151,7 @@ class Explorer:
             if self._key_ok(i, j):
                 last[j - self.j0, i - self.i0] = t
         floor = self.free_frac >= 0.25
-        stale = floor & (now - last > self.revisit_time)
+        stale = floor & (np.isinf(last) if first_pass else now - last > self.revisit_time)
         near_floor = np.zeros_like(floor)
         near_floor[1:, :] |= floor[:-1, :]
         near_floor[:-1, :] |= floor[1:, :]
@@ -181,12 +186,13 @@ class Explorer:
         n = np.argmin((rr + r0 - r) ** 2 + (cc + c0 - c) ** 2)
         return labels == win[rr[n], cc[n]]
 
-    def pick_goal(self, x, y, now) -> Goal | None:
-        """Best place to look from, for a robot at (x, y); None if nothing is worth it."""
+    def pick_goal(self, x, y, now, first_pass=False) -> Goal | None:
+        """Best place to look from, for a robot at (x, y); None if nothing is worth it.
+        first_pass: only floor never looked at counts, no revisits."""
         if self.map is None:
             return None
         self._failed = [f for f in self._failed if f[2] > now]
-        js, is_ = np.nonzero(self._interesting(now))
+        js, is_ = np.nonzero(self._interesting(now, first_pass))
         if len(js) == 0:
             return None
         keys = [(int(i) + self.i0, int(j) + self.j0) for i, j in zip(is_, js)]
@@ -226,7 +232,7 @@ class Explorer:
             gx, gy, d = cand[n]
             cells = [m for m in np.nonzero(in_range[n])[0]
                      if self._line_of_sight(gx, gy, *centres[m])]
-            if not cells:
+            if len(cells) < self.min_gain:
                 continue
             score = len(cells) - self.dist_weight * d
             if best is None or score > best[0]:
@@ -242,6 +248,10 @@ class Explorer:
         """The robot looked around from goal: what it was chosen for counts as seen."""
         for key in goal.cells:
             self.seen[key] = now
+
+    def any_failed(self, now) -> bool:
+        """True while goals Nav2 failed on are being skipped (they may be reachable later)."""
+        return any(f[2] > now for f in self._failed)
 
     def failed(self, goal: Goal, now):
         self._failed.append((goal.x, goal.y, now + self.fail_time))

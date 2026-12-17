@@ -56,7 +56,7 @@ The navigation numbers are the honest weak point: 58.3% goal success rate agains
 
 ## Simulation
 
-Since the hardware trials, the full loop runs end to end in Gazebo. The robot explores a warehouse, finds all five waste items, including the ones that start out of view, and sorts each into the right bin. Picks land within about 2 cm of the object's true position. Getting there meant fixing problems that apply to the real robot too: waste next to a wall or a shelf is now approached from its open side, and the target is tracked in the odometry frame because SLAM corrections were moving it by up to half a metre. This version hasn't been tested on the hardware yet.
+Since the hardware trials, the full loop runs end to end in Gazebo. The robot explores a warehouse, finds all five waste items, including the ones that start out of view, and sorts each into the right bin. Picks land within about 2 cm of the object's true position. Each bin has a set capacity; once the robot has looked at the whole warehouse (or both bins are full) it drives back to where it started and reports what it collected. A full run takes about 20 minutes of sim time. Getting there meant fixing problems that apply to the real robot too: waste next to a wall or a shelf is now approached from its open side, and the target is tracked in the odometry frame because SLAM corrections were moving it by up to half a metre. This version hasn't been tested on the hardware yet.
 
 ## Stack
 

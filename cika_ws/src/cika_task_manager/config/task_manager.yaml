@@ -33,6 +33,12 @@ task_manager_node:
     blacklist_radius: 0.30        # m, a failed target is ignored around this spot...
     blacklist_time: 120.0         # s, ...for this long
 
+    # Mission end: a full bin's label is no longer picked. With finish_when_done the
+    # robot returns to its start and stops when both bins are full or it has looked
+    # at the whole map once; without it, it patrols (revisiting floor) until stopped.
+    bin_capacity: 3               # items per bin
+    finish_when_done: true
+
     # Exploring (explorer.py): with no target, drive to where the most floor the
     # camera hasn't looked at lately is in view, turn a full circle, repeat.
     explore: true
@@ -42,10 +48,11 @@ task_manager_node:
     explore_cell: 1.0             # m, floor is tracked in cells this size
     explore_view_range: 3.5       # m, the camera has looked at a cell within this range...
     explore_view_min: 0.9         # m, ...and beyond this (nearer floor is below its view)
-    explore_revisit_time: 300.0   # s, floor is patrolled again after this
+    explore_revisit_time: 300.0   # s, floor is patrolled again after this (finish_when_done: false)
     explore_clearance: 0.8        # m, an exploration goal is this far from map obstacles...
     explore_robot_radius: 0.45    # m, ...and reachable through gaps wider than twice this
     explore_dist_weight: 1.0      # cells of new floor a metre of travel is worth
+    explore_min_gain: 4           # m², a spot with less new floor in view isn't visited
 
     # Approach direction: the robot drives straight in from the standoff point,
     # so pick a direction where its footprint stays clear of the global costmap.

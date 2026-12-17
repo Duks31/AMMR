@@ -6,6 +6,7 @@ Orchestrates Cika's waste-collection loop.
 
     IDLE ⇄ EXPLORING
       └─detection─▶ NAVIGATING ─▶ ALIGNING ─▶ REFINING ─▶ APPROACHING ─▶ PICKING ─▶ IDLE
+    (both bins full, or the whole map looked at) ─▶ RETURNING ─▶ FINISHED
 
 EXPLORING    With no target for explore_wait, drive to the spot the explorer
              (explorer.py) picks: the one from which the most floor the camera
@@ -45,6 +46,12 @@ PICKING      The stored point is transformed into base_link from wherever the
                  3 + xyz : pick
                  1 | 2   : drop into bin 1 (plastic) or bin 2 (paper)
                  4       : rest
+
+RETURNING    With finish_when_done, the mission ends when both bins hold
+             bin_capacity items or the explorer has looked at the whole map once
+             (no revisits). The robot drives back to where it started.
+FINISHED     Parked; logs how many items went into each bin. A bin that is full
+             earlier just stops that label being picked.
 
 A target that fails (Nav2, approach or pick) is ignored around where it was last
 seen for blacklist_time, so the robot doesn't retry the same spot forever; the arm is sent to rest after a
@@ -94,6 +101,8 @@ class State(Enum):
     REFINING = auto()
     APPROACHING = auto()
     PICKING = auto()
+    RETURNING = auto()  # mission over, driving back to the start
+    FINISHED = auto()
 
 
 class Target:
@@ -147,6 +156,16 @@ class TaskManagerNode(Node):
         self.approach_step_deg = p("approach_angle_step", 15.0).value  # deg, directions tried
         self.object_radius = p("object_clear_radius", 0.20).value  # m, the object's own costmap mark
         self._costmap = None
+        # Mission end: stop picking a label once its bin holds bin_capacity items;
+        # finish when both bins are full or the whole map has been looked at once,
+        # then drive back to where the robot started.
+        self.bin_capacity = p("bin_capacity", 3).value
+        self.finish_when_done = p("finish_when_done", True).value
+        self._in_bin = {label: 0 for label in TASK_DROP}
+        self._gave_up = 0
+        self._home = None  # (x, y, yaw) in global_frame when the mission started
+        self._started_at = None
+        self._explore_rounds = 0
         self.explore = p("explore", True).value
         self.explore_wait = p("explore_wait", 3.0).value  # s with no target before exploring
         self.explorer = Explorer(
@@ -158,6 +177,7 @@ class TaskManagerNode(Node):
             clearance=p("explore_clearance", 0.8).value,
             robot_radius=p("explore_robot_radius", 0.45).value,
             dist_weight=p("explore_dist_weight", 1.0).value,
+            min_gain=p("explore_min_gain", 4).value,
             fail_time=self.blacklist_time)
 
         self._state = State.IDLE
@@ -315,6 +335,8 @@ class TaskManagerNode(Node):
             return False
         self._ready = True
         self._idle_until = self._now() + self.explore_wait  # first look at what's in view
+        self._home = self._robot_pose(self.global_frame)
+        self._started_at = self._now()
         self.get_logger().info("Nav2 and the arm are up, looking for waste")
         return True
 
@@ -332,6 +354,8 @@ class TaskManagerNode(Node):
         for d in msg.detections:
             if d.label not in TASK_DROP or not d.has_3d_position or d.confidence < self.conf_thresh:
                 continue
+            if self._in_bin[d.label] >= self.bin_capacity:
+                continue  # its bin is full
             ps = PointStamped(header=msg.header, point=d.position)
             m = self._to_frame(ps, self.local_frame)
             if m is None or m.z > self.max_obj_height:  # held, or not on the floor
@@ -386,19 +410,24 @@ class TaskManagerNode(Node):
             return
         now = self._now()
         self.explorer.mark_seen(*pose, now)
-        if (self.explore and self._state == State.IDLE and now >= self._idle_until
-                and self._servers_ready()):
+        if (self.explore and self._state == State.IDLE and self._servers_ready()
+                and now >= self._idle_until):  # ready first: it sets the first wait
             self._explore(pose, now)
 
     def _explore(self, pose, now):
         if self.explorer.map is None:
             self.get_logger().info("Exploring: waiting for the map", throttle_duration_sec=10.0)
             return
-        goal = self.explorer.pick_goal(pose[0], pose[1], now)
+        goal = self.explorer.pick_goal(pose[0], pose[1], now, first_pass=self.finish_when_done)
         if goal is None:
+            if (self.finish_when_done and self._explore_rounds > 0
+                    and not self.explorer.any_failed(now)):
+                self._finish("the whole map has been looked at")
+                return
             self.get_logger().info("Nothing left to look at for now", throttle_duration_sec=60.0)
             self._idle_until = now + 10.0
             return
+        self._explore_rounds += 1
         self._explore_goal = goal
         nav = NavigateToPose.Goal()
         nav.pose.header.frame_id = self.global_frame
@@ -663,8 +692,15 @@ class TaskManagerNode(Node):
         if self._arm_idx >= len(self._arm_seq):
             self._clear_costmaps()
             if self._picked_ok:
-                self.get_logger().info(f"Done: {self._target.label} is in its bin")
+                label = self._target.label
+                self._in_bin[label] += 1
+                self.get_logger().info(f"Done: {label} is in its bin "
+                                       f"({self._in_bin[label]} of {self.bin_capacity})")
                 self._reset()
+                if self._in_bin[label] >= self.bin_capacity:
+                    self.get_logger().info(f"The {label} bin is full: leaving {label} waste from now on")
+                if self.finish_when_done and all(n >= self.bin_capacity for n in self._in_bin.values()):
+                    self._finish("both bins are full")
             else:
                 self._fail("pick failed")  # the arm is already back at rest
             return
@@ -695,8 +731,45 @@ class TaskManagerNode(Node):
             else:
                 self.get_logger().warn(f"{c.srv_name} not available, costmap not cleared")
 
+    # ── RETURNING / FINISHED ──────────────────────────────────────────────────
+    def _finish(self, why: str):
+        self.get_logger().info(f"Mission complete: {why}. Returning to the start")
+        self._set_state(State.RETURNING)
+        if self._home is None:
+            self._finished()
+            return
+        x, y, yaw = self._home
+        nav = NavigateToPose.Goal()
+        nav.pose.header.frame_id = self.global_frame
+        nav.pose.header.stamp = self.get_clock().now().to_msg()
+        nav.pose.pose.position.x = x
+        nav.pose.pose.position.y = y
+        nav.pose.pose.orientation.z = math.sin(yaw / 2)
+        nav.pose.pose.orientation.w = math.cos(yaw / 2)
+        retried = [False]
+
+        def done(ok, _):
+            if not ok and not retried[0]:
+                retried[0] = True
+                self.get_logger().warn("Could not reach the start, trying again")
+                self._clear_costmaps()
+                self._send(self._nav, nav, done, "Nav2 (return)")
+                return
+            if not ok:
+                self.get_logger().warn("Could not reach the start, stopping here")
+            self._finished()
+        self._send(self._nav, nav, done, "Nav2 (return)")
+
+    def _finished(self):
+        self._set_state(State.FINISHED)
+        minutes = (self._now() - self._started_at) / 60 if self._started_at else 0.0
+        bins = ", ".join(f"bin {TASK_DROP[label]} ({label}): {n}" for label, n in self._in_bin.items())
+        self.get_logger().info(f"FINISHED after {minutes:.1f} min | {bins} | "
+                               f"targets given up on: {self._gave_up}")
+
     # ── Failure / reset ───────────────────────────────────────────────────────
     def _fail(self, why: str):
+        self._gave_up += 1
         self.get_logger().warn(f"Giving up on this target: {why}")
         if self._seen_at is not None:  # where the object was last seen, on the map
             self._blacklist.append((self._seen_at.x, self._seen_at.y, self._now() + self.blacklist_time))

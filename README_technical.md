@@ -56,12 +56,19 @@ warehouse has three cans (plastic, bin 1), two cartons (paper, bin 2) and one
 non-recyclable item, which is never picked. Follow progress with:
 
 ```bash
-ros2 topic echo /cika/task_state        # IDLE, EXPLORING, NAVIGATING, ... PICKING
+ros2 topic echo /cika/task_state        # IDLE, EXPLORING, NAVIGATING, ... FINISHED
 ```
 
 The task manager logs every decision: target found, approach direction, pick
-position, "Done: plastic is in its bin", or why it gave up on a target. Clearing
-all five objects takes about 15 minutes of sim time.
+position, "Done: plastic is in its bin (1 of 3)", or why it gave up on a target.
+Once it has looked at the whole warehouse, it drives back to where it started
+and logs a summary:
+
+```
+FINISHED after 20.3 min | bin 1 (plastic): 3, bin 2 (paper): 2 | targets given up on: 0
+```
+
+A full run takes about 20 minutes of sim time.
 
 ## 3. Running in simulation
 
@@ -128,8 +135,10 @@ ros2 launch cika_bringup cika_full_sim.launch.py mode:=slam mission:=true rviz:=
 | `sim_waste_detector` (`cika_bringup`) | 15 s | stand-in for the YOLO detector, see [Sim-only helpers](#sim-only-helpers-cika_bringup) |
 | `task_manager_node` (`cika_task_manager`) | 25 s | the mission state machine, see [Task manager](#task-manager) |
 
-The robot starts exploring as soon as Nav2 and the arm are up, and keeps
-patrolling after the floor is clear.
+The robot starts exploring as soon as Nav2 and the arm are up. It finishes
+when both bins are full or it has looked at the whole map once, then returns to
+its start. With `finish_when_done: false` in `task_manager.yaml` it patrols
+instead, revisiting the floor until stopped.
 
 ### Running parts separately
 
@@ -221,6 +230,7 @@ Parameters are in `cika_task_manager/config/task_manager.yaml`.
 ```
 IDLE ⇄ EXPLORING
   └─detection─▶ NAVIGATING ─▶ ALIGNING ─▶ REFINING ─▶ APPROACHING ─▶ PICKING ─▶ IDLE
+(both bins full, or the whole map looked at) ─▶ RETURNING ─▶ FINISHED
 ```
 
 - **IDLE**: takes the nearest confident plastic or paper detection. Its position
@@ -252,8 +262,13 @@ IDLE ⇄ EXPLORING
   depth camera marked the object from afar, and up close it is below the
   camera's view, so the mark would never clear on its own.
 
-A target that fails (Nav2, approach, or pick) is ignored around where it was
-last seen for 120 s. Labels other than plastic and paper are never picked.
+- **RETURNING / FINISHED**: the robot drives back to where it started, parks,
+  and logs how many items went into each bin and how many targets it gave up on.
+
+Each bin holds `bin_capacity` items (3 by default). Once a bin is full, waste of
+that type is left where it is. A target that fails (Nav2, approach, or pick) is
+ignored around where it was last seen for 120 s. Labels other than plastic and
+paper are never picked.
 
 ### Exploration
 
@@ -261,9 +276,12 @@ last seen for 120 s. Labels other than plastic and paper are never picked.
 divided into 1 m cells, and the explorer remembers when the camera last looked
 at each one (within 0.9–3.5 m and the 69° field of view, not hidden behind an
 obstacle). A cell is worth visiting if it is free floor the camera hasn't looked
-at for 300 s, or unmapped space next to free floor that it has never looked at.
-The next spot is the one from which the most such cells are in view, minus one
-cell per metre of travel. It must be at least 0.8 m from obstacles and reachable
+at yet, or unmapped space next to free floor that it has never looked at. When
+patrolling (`finish_when_done: false`), free floor is worth visiting again 300 s
+after it was last looked at. The next spot is the one from which the most such
+cells are in view, minus one cell per metre of travel. A spot with fewer than
+4 m² of such floor in view isn't worth the trip; when no spot is left, the whole
+map has been looked at. It must be at least 0.8 m from obstacles and reachable
 through gaps wider than the robot, so it is never inside the rack aisles. Spots
 Nav2 fails to reach are skipped for 120 s, along with anything within 1.5 m of
 them. Set `explore: false` to turn exploration off.
@@ -309,11 +327,11 @@ task 4 returns to rest. It plans with MoveIt 2.
   closer than about 1 m are invisible to the costmaps, so Nav2 can drive over one
   it hasn't seen.
 - The arm is open loop and has no grasp check, so a missed pick still reports
-  "Done". In testing about 1 pick in 10 missed. The object stays on the floor
-  and the patrol finds it and picks it again later.
+  "Done" and counts towards the bin. In testing about 1 pick in 10 missed; the
+  object stays on the floor and is picked again only if the robot comes across
+  it again before the mission ends.
 - Exploring takes 50–80 s per spot, including the full turn.
-- Bins are never emptied, and the mission has no end: the robot patrols until
-  stopped.
+- Bins are never emptied: a full bin just stops that type of waste being picked.
 - The mission has been tested with `mode:=slam` only.
 
 ### Physical robot
