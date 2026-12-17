@@ -70,6 +70,7 @@ class GraspAttacher(Node):
         self.jaw_hist = deque(maxlen=100)  # (sim time s, jaw angle), one per 10 ms: 1 s
         self.held = None
         self.held_at = None  # jaw angle when attached
+        self.release_at = None  # jaw angle above which the held object is let go
         self.was_open = False
         self.open_level = None  # jaw angle once the jaws have settled open
         self.closing_from = None  # object positions when the jaws began closing
@@ -167,7 +168,9 @@ class GraspAttacher(Node):
                 self.closing_from = {n: p.copy() for n, (p, _) in self.poses.items()}
             if self.closing_from is None:
                 return
-            stopped = jaw < self.closing_below and self.jaw_stopped()
+            # Stalled short of open: on a wide object (the carton) the jaws stop at
+            # about 1.05 rad, so a fixed "closed" angle would miss that grip.
+            stopped = jaw < self.open_level - 0.1 and self.jaw_stopped()
             name = self.object_between_jaws()
             pushed = name in self.closing_from and np.linalg.norm(
                 self.poses[name][0] - self.closing_from[name]) > self.touch_distance
@@ -175,11 +178,15 @@ class GraspAttacher(Node):
                 self.hold_jaw(jaw)
                 self.attach_pub[name].publish(Empty())
                 self.held, self.held_at = name, jaw
+                # Let go once the jaws have opened half way back to where they were
+                # open (at most 0.25 rad): a wide object is gripped close to fully
+                # open, and the jaws never open 0.25 rad past that.
+                self.release_at = jaw + max(0.03, min(0.25, (self.open_level - jaw) / 2))
                 how = "jaws pushed it" if pushed else "jaws stopped on it"
                 self.get_logger().info(f"Gripped {name} (jaw {jaw:.2f} rad, {how})")
             if self.held or stopped:  # gripped, or shut on nothing
                 self.was_open, self.open_level, self.closing_from = False, None, None
-        elif self.held is not None and jaw > self.held_at + 0.25:
+        elif self.held is not None and jaw > self.release_at:
             # Jaws opening: let go.
             self.detach_pub[self.held].publish(Empty())
             self.get_logger().info(f"Released {self.held}")

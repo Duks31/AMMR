@@ -26,6 +26,7 @@ setup(
     entry_points={
         "console_scripts": [
             "sim_grasp_attacher = cika_bringup.sim_grasp_attacher:main",
+            "sim_waste_detector = cika_bringup.sim_waste_detector:main",
         ],
     },
 )

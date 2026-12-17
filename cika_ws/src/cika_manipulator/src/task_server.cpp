@@ -151,16 +151,32 @@ private:
   }
 
   // ── Small motion helpers ────────────────────────────────────────────────
+  // Plan and execute the arm's current target. RRTConnect's shortcut smoothing
+  // occasionally returns a path with a state in collision ("Computed path is not
+  // valid"): plan again rather than fail the task. Execution failures are final.
+  bool moveArm()
+  {
+    for (int attempt = 1; attempt <= 3; ++attempt) {
+      const auto code = arm_->move();
+      if (code == moveit::core::MoveItErrorCode::SUCCESS) return true;
+      if (code != moveit::core::MoveItErrorCode::PLANNING_FAILED &&
+          code != moveit::core::MoveItErrorCode::INVALID_MOTION_PLAN)
+        return false;
+      RCLCPP_WARN(get_logger(), "Arm planning failed (attempt %d of 3)", attempt);
+    }
+    return false;
+  }
+
   bool moveArmNamed(const std::string& name)
   {
     arm_->setNamedTarget(name);
-    return arm_->move() == moveit::core::MoveItErrorCode::SUCCESS;
+    return moveArm();
   }
 
   bool moveArmJoints(const std::vector<double>& q)
   {
     arm_->setJointValueTarget(q);
-    return arm_->move() == moveit::core::MoveItErrorCode::SUCCESS;
+    return moveArm();
   }
 
   bool openGripper()
@@ -330,8 +346,12 @@ private:
     std::vector<double> current;
     state->copyJointGroupPositions("arm", current);
     // Seeds: where the arm is, and a reaching-forward shape turned toward the object.
+    // The turntable's range is 0..2pi with straight ahead at 0, so an object right
+    // of centre (yaw < 0) is reached at yaw + 2pi: almost a full turn. The task
+    // manager stops with the object a little left of centre to avoid that.
+    const double tt = yaw < 0.0 ? yaw + 2.0 * M_PI : yaw;
     const std::vector<std::vector<double>> seeds = {
-        current, {yaw, 3.0, -0.8, -3.1, 2.7}, {yaw, 2.5, -0.5, -2.5, 1.5}, {yaw, 2.0, -1.2, -2.0, 1.5}};
+        current, {tt, 3.0, -0.8, -3.1, 2.7}, {tt, 2.5, -0.5, -2.5, 1.5}, {tt, 2.0, -1.2, -2.0, 1.5}};
 
     std::optional<std::vector<double>> q_pre, q_grasp;
     for (double pitch_deg : approach_pitches_deg_) {

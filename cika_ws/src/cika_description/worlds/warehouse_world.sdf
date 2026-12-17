@@ -108,9 +108,9 @@
             </link>
         </model>
 
-        <!-- Waste 2: recyclable can — left aisle -->
+        <!-- Waste 2: recyclable can — open floor behind the start (was inside a rack at 3.5 -3.0) -->
         <model name="waste_can_2">
-            <pose>3.5 -3.0 0.061 0 0 0</pose>
+            <pose>-1.5 -3.0 0.061 0 0 0</pose>
             <link name="link">
                 <inertial>
                     <mass>0.05</mass>
@@ -202,9 +202,9 @@
             </link>
         </model>
 
-        <!-- Waste 5: recyclable carton box — left aisle deeper -->
+        <!-- Waste 5: recyclable carton box — open floor behind the start (was inside a rack at 6.0 -3.0) -->
         <model name="waste_carton_2">
-            <pose>6.0 -3.0 0.055 0 0 0</pose>
+            <pose>-2.0 3.0 0.055 0 0 0</pose>
             <link name="link">
                 <inertial>
                     <mass>0.1</mass>
