@@ -63,6 +63,9 @@ bt_navigator:
 controller_server:
   ros__parameters:
     use_sim_time: false
+    # RPP ramps from the *measured* speed; without this it reads the default
+    # /odom (which doesn't exist), sees 0 forever, and turns at max_angular_accel/rate.
+    odom_topic: /odometry/filtered
     controller_frequency: 10.0
     min_x_velocity_threshold: 0.001
     min_y_velocity_threshold: 0.5  # High threshold — cika cannot strafe
@@ -124,8 +127,8 @@ local_costmap:
       resolution: 0.05
 
       # Cika footprint with arm stowed — rectangular approximation
-      # 0.6m long x 0.4m wide, centered on base_footprint
-      footprint: "[[0.24, 0.36], [0.24, -0.10], [-0.24, -0.10], [-0.24, 0.36]]"
+      # ~0.61m long x 0.65m wide, measured from base_link.stl, centred on base_footprint (wheel centre)
+      footprint: "[[0.30, 0.34], [0.30, -0.34], [-0.33, -0.34], [-0.33, 0.34]]"
       footprint_padding: 0.02
       plugins: ["inflation_layer", "obstacle_layer"]
 
@@ -159,7 +162,7 @@ global_costmap:
       robot_base_frame: base_footprint
       resolution: 0.05
 
-      footprint: "[[0.30, 0.20], [0.30, -0.20], [-0.30, -0.20], [-0.30, 0.20]]"
+      footprint: "[[0.30, 0.34], [0.30, -0.34], [-0.33, -0.34], [-0.33, 0.34]]"
       footprint_padding: 0.02
 
       plugins: ["static_layer", "obstacle_layer", "inflation_layer"]

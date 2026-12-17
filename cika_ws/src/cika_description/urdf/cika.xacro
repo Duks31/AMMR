@@ -12,7 +12,9 @@
     <joint name="base_footprint_joint" type="fixed">
         <parent link="base_footprint" />
         <child link="base_link" />
-        <origin xyz="-0.2887 0.1505 0" rpy="0 0 0" />
+        <!-- base_footprint sits at the wheel centre (the skid-steer rotation centre),
+             which is where diff_drive_controller's odometry is computed. -->
+        <origin xyz="0.2887 -0.2800 0" rpy="0 0 0" />
     </joint>
 
     <link name="base_link">
@@ -30,12 +32,19 @@
             </geometry>
             <material name="military_green" />
         </visual>
-        <collision>
-            <origin xyz="0 0 0" rpy="0 0 0" />
-            <geometry>
-                <mesh filename="package://cika_description/meshes/base_link.stl"
-                    scale="0.001 0.001 0.001" />
-            </geometry>
+        <!-- Collision uses primitives: the 207k-triangle mesh made physics run at
+             ~0.3% real time. Boxes measured from base_link.stl (base_link frame). -->
+        <collision name="chassis">
+            <origin xyz="-0.280 0.280 0.131" rpy="0 0 0" />
+            <geometry><box size="0.560 0.388 0.178" /></geometry>
+        </collision>
+        <collision name="rear_deck">
+            <origin xyz="-0.4385 0.280 0.235" rpy="0 0 0" />
+            <geometry><box size="0.307 0.626 0.030" /></geometry>
+        </collision>
+        <collision name="camera_mast">
+            <origin xyz="-0.485 0.280 0.460" rpy="0 0 0" />
+            <geometry><box size="0.090 0.280 0.480" /></geometry>
         </collision>
     </link>
 
@@ -115,11 +124,9 @@
             <material name="black" />
         </visual>
         <collision>
-            <origin xyz="0.099911 -0.098464 -0.095987" rpy="0 0 0" />
-            <geometry>
-                <mesh filename="package://cika_description/meshes/right_front_wheel_1.stl"
-                    scale="0.001 0.001 0.001" />
-            </geometry>
+            <!-- cylinder instead of the 33k-triangle mesh; axis along the joint (y) -->
+            <origin xyz="0 -0.025 0" rpy="1.5708 0 0" />
+            <geometry><cylinder radius="0.096" length="0.100" /></geometry>
         </collision>
     </link>
 
@@ -139,11 +146,9 @@
             <material name="black" />
         </visual>
         <collision>
-            <origin xyz="0.47736 -0.098484 -0.095987" rpy="0 0 0" />
-            <geometry>
-                <mesh filename="package://cika_description/meshes/right_back_wheel_1.stl"
-                    scale="0.001 0.001 0.001" />
-            </geometry>
+            <!-- cylinder instead of the 33k-triangle mesh; axis along the joint (y) -->
+            <origin xyz="0 -0.025 0" rpy="1.5708 0 0" />
+            <geometry><cylinder radius="0.096" length="0.100" /></geometry>
         </collision>
     </link>
 
@@ -163,11 +168,9 @@
             <material name="black" />
         </visual>
         <collision>
-            <origin xyz="0.100089 -0.461484 -0.095987" rpy="0 0 0" />
-            <geometry>
-                <mesh filename="package://cika_description/meshes/left_front_wheel_1.stl"
-                    scale="0.001 0.001 0.001" />
-            </geometry>
+            <!-- cylinder instead of the 33k-triangle mesh; axis along the joint (y) -->
+            <origin xyz="0 0.025 0" rpy="1.5708 0 0" />
+            <geometry><cylinder radius="0.096" length="0.100" /></geometry>
         </collision>
     </link>
 
@@ -187,11 +190,9 @@
             <material name="black" />
         </visual>
         <collision>
-            <origin xyz="0.47736 -0.461484 -0.095987" rpy="0 0 0" />
-            <geometry>
-                <mesh filename="package://cika_description/meshes/left_back_wheel_1.stl"
-                    scale="0.001 0.001 0.001" />
-            </geometry>
+            <!-- cylinder instead of the 33k-triangle mesh; axis along the joint (y) -->
+            <origin xyz="0 0.025 0" rpy="1.5708 0 0" />
+            <geometry><cylinder radius="0.096" length="0.100" /></geometry>
         </collision>
     </link>
 

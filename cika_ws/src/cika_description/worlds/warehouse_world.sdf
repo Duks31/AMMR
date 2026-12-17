@@ -69,14 +69,19 @@
                Grey   sphere   → non-recyclable    (x1)
 
              Positions chosen for open aisles in the Depot floor.
-             Robot spawns at (0, 0). Adjust z to 0.05 so objects sit on floor.
+             Robot spawns at (0, 0). Objects are light dynamic bodies (not static):
+             a static 12 cm can is invisible to the lidar and stalls the robot,
+             wrecking odometry. Dynamic ones get nudged aside, and can be grasped.
              ═══════════════════════════════════════════════════════════════════ -->
 
         <!-- Waste 1: recyclable can — center aisle, ahead of spawn -->
         <model name="waste_can_1">
-            <static>true</static>
-            <pose>2.0 0.0 0.05 0 0 0</pose>
+            <pose>2.0 0.0 0.06 0 0 0</pose>
             <link name="link">
+                <inertial>
+                    <mass>0.05</mass>
+                    <inertia><ixx>9.13e-05</ixx><iyy>9.13e-05</iyy><izz>6.25e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+                </inertial>
                 <collision name="collision">
                     <geometry>
                         <cylinder>
@@ -103,9 +108,12 @@
 
         <!-- Waste 2: recyclable can — left aisle -->
         <model name="waste_can_2">
-            <static>true</static>
-            <pose>3.5 -3.0 0.05 0 0 0</pose>
+            <pose>3.5 -3.0 0.06 0 0 0</pose>
             <link name="link">
+                <inertial>
+                    <mass>0.05</mass>
+                    <inertia><ixx>9.13e-05</ixx><iyy>9.13e-05</iyy><izz>6.25e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+                </inertial>
                 <collision name="collision">
                     <geometry>
                         <cylinder>
@@ -132,9 +140,12 @@
 
         <!-- Waste 3: recyclable can — right aisle -->
         <model name="waste_can_3">
-            <static>true</static>
-            <pose>3.5 3.0 0.05 0 0 0</pose>
+            <pose>3.5 3.0 0.06 0 0 0</pose>
             <link name="link">
+                <inertial>
+                    <mass>0.05</mass>
+                    <inertia><ixx>9.13e-05</ixx><iyy>9.13e-05</iyy><izz>6.25e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+                </inertial>
                 <collision name="collision">
                     <geometry>
                         <cylinder>
@@ -161,9 +172,12 @@
 
         <!-- Waste 4: recyclable carton box — center aisle, further ahead -->
         <model name="waste_carton_1">
-            <static>true</static>
             <pose>5.0 1.0 0.075 0 0 0</pose>
             <link name="link">
+                <inertial>
+                    <mass>0.1</mass>
+                    <inertia><ixx>2.71e-04</ixx><iyy>3.75e-04</iyy><izz>2.71e-04</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+                </inertial>
                 <collision name="collision">
                     <geometry>
                         <box>
@@ -188,9 +202,12 @@
 
         <!-- Waste 5: recyclable carton box — left aisle deeper -->
         <model name="waste_carton_2">
-            <static>true</static>
             <pose>6.0 -3.0 0.075 0 0 0</pose>
             <link name="link">
+                <inertial>
+                    <mass>0.1</mass>
+                    <inertia><ixx>2.71e-04</ixx><iyy>3.75e-04</iyy><izz>2.71e-04</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+                </inertial>
                 <collision name="collision">
                     <geometry>
                         <box>
@@ -215,9 +232,12 @@
 
         <!-- Waste 6: non-recyclable — center aisle -->
         <model name="waste_nonrecyclable_1">
-            <static>true</static>
-            <pose>4.0 0.0 0.05 0 0 0</pose>
+            <pose>4.0 0.0 0.06 0 0 0</pose>
             <link name="link">
+                <inertial>
+                    <mass>0.05</mass>
+                    <inertia><ixx>7.20e-05</ixx><iyy>7.20e-05</iyy><izz>7.20e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+                </inertial>
                 <collision name="collision">
                     <geometry>
                         <sphere>

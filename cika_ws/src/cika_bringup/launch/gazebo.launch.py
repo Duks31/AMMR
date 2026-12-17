@@ -200,7 +200,8 @@ def generate_launch_description():
     laser_filter_node = Node(
         package="laser_filters",
         executable="scan_to_scan_filter_chain",
-        name="laser_filter",
+        # Keep the default node name: laser_filter.yaml is keyed on
+        # scan_to_scan_filter_chain, so renaming the node drops every filter.
         parameters=[laser_filter_yaml],
         remappings=[("scan", "/scan_raw"), ("scan_filtered", "/scan")],
         output="screen",

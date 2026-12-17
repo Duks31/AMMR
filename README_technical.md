@@ -7,32 +7,78 @@
 amr_ws/src/
 ├── cika_description/        # URDF, meshes, ros2_control config
 ├── cika_bringup/            # Top-level launch files
-├── cika_navigation/         # Nav2, SLAM, RTAB-Map
+├── cika_navigation/         # Nav2, slam_toolbox, AMCL
 └── cika_manipulation/       # MoveIt2, arm planning, gripper
 └── cika_perception/         # Object detection, point cloud processing
 └── cika_task_manager/       # High-level task execution, state machine, connections to perception and navigation 
 ```
 
-## Mapping and Navigation
+## Mapping and Navigation (simulation)
+
+Mapping uses slam_toolbox; navigation uses Nav2 with AMCL on a saved 2D map
+(`.pgm` + `.yaml`). Maps are kept outside the repo, in `~/cika_maps/`.
+
+### 1. Build a map
 
 ```bash
-# SLAM mode — builds and saves the map database
-ros2 launch cika_bringup cika_full_sim.launch.py mode:=slam gui:=false
-
-# Navigation mode — loads saved map and runs Nav2
-ros2 launch cika_bringup cika_full_sim.launch.py mode:=navigation gui:=false
+ros2 launch cika_bringup cika_full_sim.launch.py mode:=slam gui:=true
 ```
 
-After a mapping run, the database is saved automatically to
-`cika_navigation/maps/cika_map.db`. To switch to navigation mode,
-simply relaunch with `mode:=navigation` — no manual copying needed.
+Drive the robot around the warehouse with **2D Goal Pose** in RViz (Nav2 runs
+in SLAM mode too) or with teleop. Once the map covers the area, save it from a
+second terminal while the sim is still running:
 
-> **Warning:** launching `mode:=slam` deletes the existing database on start.
-> Back up `cika_warehouse.db` before remapping if you want to keep a good map.
 ```bash
-cp src/cika_navigation/maps/cika_warehouse.db \
-   src/cika_navigation/maps/cika_warehouse_backup.db
+mkdir -p ~/cika_maps
+ros2 run nav2_map_server map_saver_cli -f ~/cika_maps/cika_map \
+  --ros-args -p use_sim_time:=true -p save_map_timeout:=10.0
 ```
+
+`save_map_timeout:=10.0` is needed; the default 2 s timeout often fails before
+the first map message arrives.
+
+> **Note:** saving again overwrites `~/cika_maps/cika_map.*`. Copy the old files
+> first, or save under a different name, if you want to keep a good map.
+
+### 2. Navigate on the saved map
+
+```bash
+ros2 launch cika_bringup cika_full_sim.launch.py mode:=navigation gui:=true
+# or with a different map:
+ros2 launch cika_bringup cika_full_sim.launch.py mode:=navigation map:=~/cika_maps/other_map.yaml
+```
+
+AMCL starts at pose (0, 0, 0), which is where the robot spawns. If the robot
+starts elsewhere, set its pose with **2D Pose Estimate** in RViz before sending
+goals. If the map file is missing, the launch prints a hint and Nav2 will not
+localize.
+
+### How the navigation stack is wired
+
+- **Velocity:** Nav2 controller → `/cmd_vel_nav` → velocity_smoother →
+  `/skid_steer_controller/cmd_vel_unstamped`. The behavior server (spin, back
+  up) publishes straight to the same topic.
+- **Odometry:** the EKF (`ekf_sim.yaml`) fuses wheel velocity with yaw rate from
+  the IMU, because the wheels slip on in-place turns. Nav2 reads
+  `/odometry/filtered`.
+- **Obstacles:** the costmaps use the filtered lidar (`/scan`) and the OAK-D
+  point cloud (`/oak/stereo/points`). The camera sees low objects that the lidar
+  misses, but only from about 1 m ahead of the robot.
+- **Footprint:** `[[0.30, 0.34], [0.30, -0.34], [-0.33, -0.34], [-0.33, 0.34]]`
+  around `base_footprint`, which sits between the wheels. The lidar self-filter
+  polygon (`laser_filter.yaml`) covers the same body.
+
+### Known limitations
+
+- The gaps between the shelving units (0.5–0.9 m) are narrower than the robot
+  (0.68 m), so Nav2 routes around the shelves, never between them.
+- An in-place spin moves the robot's centre by about 0.17 m that odometry does
+  not report. SLAM and AMCL correct for it.
+- Localization error is 4–22 cm in testing, largest in the south-east of the
+  warehouse.
+- The waste objects in `warehouse_world.sdf` are light dynamic bodies, so the
+  robot can push them aside if it touches them.
+
 ## Perception
 
 ```bash
@@ -116,8 +162,12 @@ ros2 launch cika_bringup cika_compute.launch.py
 # SLAM — build a map
 ros2 launch cika_navigation cika_nav.launch.py mode:=slam use_sim_time:=false
 
-# Navigation — autonomous with saved map
-ros2 launch cika_navigation cika_nav.launch.py mode:=navigation use_sim_time:=false
+# Save the map (from another terminal, while SLAM is running)
+ros2 run nav2_map_server map_saver_cli -f ~/cika_maps/cika_map \
+  --ros-args -p save_map_timeout:=10.0
+
+# Navigation — autonomous with saved map (default ~/cika_maps/cika_map.yaml)
+ros2 launch cika_navigation cika_nav.launch.py mode:=navigation use_sim_time:=false map:=~/cika_maps/cika_map.yaml
 ```
 
 # Cika Hardware Arm — How to Run
