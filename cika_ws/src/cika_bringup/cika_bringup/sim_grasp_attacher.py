@@ -63,6 +63,9 @@ class GraspAttacher(Node):
         self.zone_yz = self.declare_parameter("zone_half_width", 0.05).value
         self.closing_below = self.declare_parameter("closing_below", 1.0).value  # rad
         self.touch_distance = self.declare_parameter("touch_distance", 0.003).value  # m
+        # Jaws shut tighter than this hold nothing: an object touching them then is
+        # under or beside them, not between them (real grips are 0.18 to 1.2 rad).
+        self.min_grip = self.declare_parameter("min_grip_angle", 0.1).value  # rad
 
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
@@ -174,7 +177,7 @@ class GraspAttacher(Node):
             name = self.object_between_jaws()
             pushed = name in self.closing_from and np.linalg.norm(
                 self.poses[name][0] - self.closing_from[name]) > self.touch_distance
-            if name and (pushed or stopped):
+            if name and (pushed or stopped) and jaw >= self.min_grip:
                 self.hold_jaw(jaw)
                 self.attach_pub[name].publish(Empty())
                 self.held, self.held_at = name, jaw
