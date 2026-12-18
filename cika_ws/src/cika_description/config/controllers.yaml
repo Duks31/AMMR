@@ -71,9 +71,10 @@ arm_controller:
 
 gripper_controller:
   ros__parameters:
+    # Only the left jaw is commanded, as on the real robot and in MoveIt.
+    # right_gripper_1_joint follows it through the <mimic> tag in the URDF.
     joints:
       - left_gripper_1_joint
-      - right_gripper_1_joint
     command_interfaces:
       - position
     state_interfaces:

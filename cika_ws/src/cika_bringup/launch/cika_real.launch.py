@@ -13,23 +13,20 @@ from launch.actions import (
 )
 from launch.event_handlers import OnProcessExit
 from launch.substitutions import Command, LaunchConfiguration
-from launch.launch_description_sources import PythonLaunchDescriptionSource, AnyLaunchDescriptionSource
+from launch.launch_description_sources import AnyLaunchDescriptionSource
 from launch.conditions import IfCondition
 
-from launch_ros.actions import Node, SetRemap
+from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
     cika_description_dir = get_package_share_directory("cika_description")
     cika_bringup_dir     = get_package_share_directory("cika_bringup")
-    cika_navigation_dir  = get_package_share_directory("cika_navigation")
     foxglove_bridge_dir  = get_package_share_directory("foxglove_bridge")
 
     controllers_yaml = os.path.join(cika_description_dir, "config", "controllers_real.yaml")
     joy_ps5_params   = os.path.join(cika_bringup_dir,     "config", "joy_ps5_real.yaml")
-    nav2_hw_path     = os.path.join(cika_bringup_dir,     "config", "nav2_params_real.yaml")
-    rtabmap_db_path  = os.path.expanduser("~/cika_maps/cika_map.db")
 
     # ── Arguments ─────────────────────────────────────────────────────────────
     teleop_arg = DeclareLaunchArgument(
@@ -37,20 +34,6 @@ def generate_launch_description():
         default_value="false",
         choices=["true", "false"],
         description="Start PS5 joystick teleop",
-    )
-
-    nav_arg = DeclareLaunchArgument(
-        name="nav",
-        default_value="false",
-        choices=["true", "false"],
-        description="Launch RTAB-Map + Nav2 after bringup (requires a saved map for navigation mode)",
-    )
-
-    mode_arg = DeclareLaunchArgument(
-        name="mode",
-        default_value="navigation",
-        choices=["slam", "navigation"],
-        description="slam = build map, navigation = localize + Nav2",
     )
 
     use_perception_arg = DeclareLaunchArgument(
@@ -71,36 +54,6 @@ def generate_launch_description():
     )
 
     # ── Core nodes ────────────────────────────────────────────────────────────
-
-    vo_node = Node(
-        package='rtabmap_odom',
-        executable='rgbd_odometry',
-        name='rgbd_odometry',
-        output='screen',
-        parameters=[{
-            'use_sim_time':             False,
-            'frame_id':                 'base_footprint',
-            'odom_frame_id':            'vo_odom',
-            'publish_tf':               False,
-            'approx_sync':              True,
-            'approx_sync_max_interval': 0.1,
-            'sync_queue_size':          10,
-            'Odom/Strategy':            '0',
-            'Vis/EstimationType':       '1',
-            'Odom/ResetCountdown':      '0',
-            'Vis/FeatureType':          '6',
-            'Vis/MaxFeatures':          '200',
-            'Vis/MinInliers':           '10',
-            'Odom/GuessMotion':         'true',
-            'Odom/FilteringStrategy':   '1',
-        }],
-        remappings=[
-            ('rgb/image',       '/oak/rgb/image_raw'),
-            ('rgb/camera_info', '/oak/rgb/camera_info'),
-            ('depth/image',     '/oak/stereo/image_raw'),
-            ('odom',            '/vo'),
-            ],
-    )
 
     robot_state_publisher_node = Node(
         package="robot_state_publisher",
@@ -124,7 +77,7 @@ def generate_launch_description():
     )
 
     delayed_lidar = TimerAction(
-    period=30.0, # Give the system 5 seconds to settle before hitting the LiDAR
+    period=30.0, # Give the system 30 seconds to settle before hitting the LiDAR
     actions=[
         Node(
             package="sllidar_ros2",
@@ -241,25 +194,6 @@ def generate_launch_description():
         )
     )
 
-    # ── Nav stack (optional, delayed until controllers are up) ────────────────
-    # Delay of 15s gives ros2_control + controller spawners time to fully settle.
-    # Increase to 20s if you see RTAB-Map failing to find /odometry/filtered on boot.
-    nav_launch = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(cika_navigation_dir, "launch", "cika_nav.launch.py")
-        ),
-        launch_arguments={
-            "use_sim_time": "false",
-            "mode":         LaunchConfiguration("mode"),
-            # "ekf_config":   ekf_real_path,
-            "nav2_params":  nav2_hw_path,
-            "rtabmap_db":   rtabmap_db_path,
-        }.items(),
-        condition=IfCondition(LaunchConfiguration("nav")),
-    )
-
-    delayed_nav = TimerAction(period=15.0, actions=[nav_launch])
-
     # ── Sequencing ────────────────────────────────────────────────────────────
     delayed_jsb = TimerAction(
         period=10.0,
@@ -277,7 +211,6 @@ def generate_launch_description():
 
     return LaunchDescription([
         teleop_arg,
-        mode_arg,
         use_perception_arg,
         ros2_control_node,
         delayed_lidar,

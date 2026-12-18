@@ -3,10 +3,7 @@
 <package format="3">
     <name>cika_task_manager</name>
     <version>0.0.1</version>
-    <description> Task manager for cika AMR. State machine: IDLE → SELECTING → NAVIGATING →
-        VERIFYING → PICKING → IDLE. Bridges perception (WasteDetectionArray) with Nav2
-        (NavigateToPose) and the manipulator (PickAndDispose action — stubbed until cika_manipulator
-        ready). </description>
+    <description>Task manager for the Cika AMR: detection → Nav2 standoff → final approach (Nav2 behaviours) → pick and sort with the arm (cika_manipulator task_server).</description>
     <maintainer email="chidubem@nileuniversity.edu.ng">Chidubem</maintainer>
     <license>Apache-2.0</license>
 
@@ -20,6 +17,11 @@
     <depend>nav2_msgs</depend>
     <depend>action_msgs</depend>
     <depend>cika_perception</depend>
+    <depend>cika_manipulator</depend>
+    <depend>tf2_ros</depend>
+    <exec_depend>python3-numpy</exec_depend>
+    <exec_depend>python3-scipy</exec_depend>
+    <depend>tf2_geometry_msgs</depend>
 
     <!-- <exec_depend>rosidl_default_runtime</exec_depend> -->
     <!-- <member_of_group>rosidl_interface_packages</member_of_group> -->

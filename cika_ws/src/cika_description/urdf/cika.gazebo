@@ -78,12 +78,16 @@
             <update_rate>10</update_rate>
             <visualize>true</visualize>
             <topic>/oak_depth</topic>
-            <gz_frame_id>oak_rgb_camera_optical_frame</gz_frame_id>
+            <!-- Gazebo publishes the rgbd point cloud in the sensor body convention
+                 (x forward, z up), not the optical one, so it must be stamped with the
+                 camera link. Nav2 uses /oak/stereo/points to see objects below the lidar. -->
+            <gz_frame_id>OAKDcamera_1</gz_frame_id>
             <camera>
                 <horizontal_fov>1.2043</horizontal_fov>
                 <image>
-                    <width>640</width>
-                    <height>480</height>
+                    <!-- 320x240 keeps the costmap's point cloud load light -->
+                    <width>320</width>
+                    <height>240</height>
                     <format>R_FLOAT32</format>
                 </image>
                 <clip>
@@ -182,5 +186,30 @@
 
     <xacro:gripper_gazebo reference="left_gripper_1" />
     <xacro:gripper_gazebo reference="right_gripper_1" />
+
+    <!-- Sim grasping: a fixed joint between the gripper and the object it holds.
+         sim_grasp_attacher (cika_bringup) attaches an object only when the jaws have
+         closed on it, and detaches it when they open. Each pickable model in the
+         world needs an entry here. initial_attach false: nothing is held at startup. -->
+    <xacro:macro name="graspable" params="model">
+        <gazebo>
+            <plugin filename="ignition-gazebo-detachable-joint-system"
+                    name="ignition::gazebo::systems::DetachableJoint">
+                <parent_link>gripper_mount_1</parent_link>
+                <child_model>${model}</child_model>
+                <child_link>link</child_link>
+                <initial_attach>false</initial_attach>
+                <attach_topic>/cika/grasp/${model}/attach</attach_topic>
+                <detach_topic>/cika/grasp/${model}/detach</detach_topic>
+                <suppress_child_warning>true</suppress_child_warning>
+            </plugin>
+        </gazebo>
+    </xacro:macro>
+    <xacro:graspable model="waste_can_1" />
+    <xacro:graspable model="waste_can_2" />
+    <xacro:graspable model="waste_can_3" />
+    <xacro:graspable model="waste_carton_1" />
+    <xacro:graspable model="waste_carton_2" />
+    <xacro:graspable model="waste_nonrecyclable_1" />
 
 </robot>

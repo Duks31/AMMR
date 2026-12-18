@@ -69,27 +69,34 @@
                Grey   sphere   → non-recyclable    (x1)
 
              Positions chosen for open aisles in the Depot floor.
-             Robot spawns at (0, 0). Adjust z to 0.05 so objects sit on floor.
+             Robot spawns at (0, 0). Objects are light dynamic bodies (not static):
+             a static 12 cm can is invisible to the lidar and stalls the robot,
+             wrecking odometry. Dynamic ones get nudged aside, and can be grasped.
              ═══════════════════════════════════════════════════════════════════ -->
 
         <!-- Waste 1: recyclable can — center aisle, ahead of spawn -->
         <model name="waste_can_1">
-            <static>true</static>
-            <pose>2.0 0.0 0.05 0 0 0</pose>
+            <!-- Open floor between the barrel racks: nothing overhead. (2.0, 0) was under
+                 the rack's edge; the Depot mesh has no collisions, so robots drive through it. -->
+            <pose>3.8 1.2 0.061 0 0 0</pose>
             <link name="link">
+                <inertial>
+                    <mass>0.05</mass>
+                    <inertia><ixx>7.56e-05</ixx><iyy>7.56e-05</iyy><izz>2.72e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+                </inertial>
                 <collision name="collision">
                     <geometry>
                         <cylinder>
-                            <radius>0.05</radius>
-                            <length>0.12</length>
+                            <radius>0.033</radius>
+                            <length>0.122</length>
                         </cylinder>
                     </geometry>
                 </collision>
                 <visual name="visual">
                     <geometry>
                         <cylinder>
-                            <radius>0.05</radius>
-                            <length>0.12</length>
+                            <radius>0.033</radius>
+                            <length>0.122</length>
                         </cylinder>
                     </geometry>
                     <material>
@@ -101,24 +108,27 @@
             </link>
         </model>
 
-        <!-- Waste 2: recyclable can — left aisle -->
+        <!-- Waste 2: recyclable can — open floor behind the start (was inside a rack at 3.5 -3.0) -->
         <model name="waste_can_2">
-            <static>true</static>
-            <pose>3.5 -3.0 0.05 0 0 0</pose>
+            <pose>-1.5 -3.0 0.061 0 0 0</pose>
             <link name="link">
+                <inertial>
+                    <mass>0.05</mass>
+                    <inertia><ixx>7.56e-05</ixx><iyy>7.56e-05</iyy><izz>2.72e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+                </inertial>
                 <collision name="collision">
                     <geometry>
                         <cylinder>
-                            <radius>0.05</radius>
-                            <length>0.12</length>
+                            <radius>0.033</radius>
+                            <length>0.122</length>
                         </cylinder>
                     </geometry>
                 </collision>
                 <visual name="visual">
                     <geometry>
                         <cylinder>
-                            <radius>0.05</radius>
-                            <length>0.12</length>
+                            <radius>0.033</radius>
+                            <length>0.122</length>
                         </cylinder>
                     </geometry>
                     <material>
@@ -132,22 +142,25 @@
 
         <!-- Waste 3: recyclable can — right aisle -->
         <model name="waste_can_3">
-            <static>true</static>
-            <pose>3.5 3.0 0.05 0 0 0</pose>
+            <pose>3.5 3.0 0.061 0 0 0</pose>
             <link name="link">
+                <inertial>
+                    <mass>0.05</mass>
+                    <inertia><ixx>7.56e-05</ixx><iyy>7.56e-05</iyy><izz>2.72e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+                </inertial>
                 <collision name="collision">
                     <geometry>
                         <cylinder>
-                            <radius>0.05</radius>
-                            <length>0.12</length>
+                            <radius>0.033</radius>
+                            <length>0.122</length>
                         </cylinder>
                     </geometry>
                 </collision>
                 <visual name="visual">
                     <geometry>
                         <cylinder>
-                            <radius>0.05</radius>
-                            <length>0.12</length>
+                            <radius>0.033</radius>
+                            <length>0.122</length>
                         </cylinder>
                     </geometry>
                     <material>
@@ -161,20 +174,23 @@
 
         <!-- Waste 4: recyclable carton box — center aisle, further ahead -->
         <model name="waste_carton_1">
-            <static>true</static>
-            <pose>5.0 1.0 0.075 0 0 0</pose>
+            <pose>5.0 1.0 0.055 0 0 0</pose>
             <link name="link">
+                <inertial>
+                    <mass>0.1</mass>
+                    <inertia><ixx>1.18e-04</ixx><iyy>1.36e-04</iyy><izz>5.21e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+                </inertial>
                 <collision name="collision">
                     <geometry>
                         <box>
-                            <size>0.15 0.10 0.15</size>
+                            <size>0.065 0.045 0.11</size>
                         </box>
                     </geometry>
                 </collision>
                 <visual name="visual">
                     <geometry>
                         <box>
-                            <size>0.15 0.10 0.15</size>
+                            <size>0.065 0.045 0.11</size>
                         </box>
                     </geometry>
                     <material>
@@ -186,22 +202,25 @@
             </link>
         </model>
 
-        <!-- Waste 5: recyclable carton box — left aisle deeper -->
+        <!-- Waste 5: recyclable carton box — open floor behind the start (was inside a rack at 6.0 -3.0) -->
         <model name="waste_carton_2">
-            <static>true</static>
-            <pose>6.0 -3.0 0.075 0 0 0</pose>
+            <pose>-2.0 3.0 0.055 0 0 0</pose>
             <link name="link">
+                <inertial>
+                    <mass>0.1</mass>
+                    <inertia><ixx>1.18e-04</ixx><iyy>1.36e-04</iyy><izz>5.21e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+                </inertial>
                 <collision name="collision">
                     <geometry>
                         <box>
-                            <size>0.15 0.10 0.15</size>
+                            <size>0.065 0.045 0.11</size>
                         </box>
                     </geometry>
                 </collision>
                 <visual name="visual">
                     <geometry>
                         <box>
-                            <size>0.15 0.10 0.15</size>
+                            <size>0.065 0.045 0.11</size>
                         </box>
                     </geometry>
                     <material>
@@ -215,20 +234,23 @@
 
         <!-- Waste 6: non-recyclable — center aisle -->
         <model name="waste_nonrecyclable_1">
-            <static>true</static>
-            <pose>4.0 0.0 0.05 0 0 0</pose>
+            <pose>4.0 0.0 0.035 0 0 0</pose>
             <link name="link">
+                <inertial>
+                    <mass>0.05</mass>
+                    <inertia><ixx>2.45e-05</ixx><iyy>2.45e-05</iyy><izz>2.45e-05</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+                </inertial>
                 <collision name="collision">
                     <geometry>
                         <sphere>
-                            <radius>0.06</radius>
+                            <radius>0.035</radius>
                         </sphere>
                     </geometry>
                 </collision>
                 <visual name="visual">
                     <geometry>
                         <sphere>
-                            <radius>0.06</radius>
+                            <radius>0.035</radius>
                         </sphere>
                     </geometry>
                     <material>

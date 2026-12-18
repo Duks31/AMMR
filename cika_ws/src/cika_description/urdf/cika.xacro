@@ -6,13 +6,42 @@
     <xacro:include filename="$(find cika_description)/urdf/cika.gazebo" />
 
     <xacro:arg name="use_sim" default="true" />
+    <!-- Extra joint range (rad) for the arm and gripper in Gazebo only. A joint
+         resting exactly on its limit ignores its motor in Gazebo (the limit wins), so
+         the arm could not leave its rest pose. gazebo.launch.py passes 0.05; MoveIt and
+         the real robot use the default 0, i.e. the exact limits. -->
+    <xacro:arg name="joint_limit_margin" default="0.0" />
+    <xacro:property name="m" value="$(arg joint_limit_margin)" />
+
+    <!-- Four 12 mm walls of a waste bin centred at x=-0.5117, y=${y} (base_link),
+         from the rear deck (z 0.25) to the rim (z 0.434). Measured from base_link.stl. -->
+    <xacro:macro name="bin_walls" params="name y">
+        <collision name="${name}_back">
+            <origin xyz="-0.5987 ${y} 0.342" rpy="0 0 0" />
+            <geometry><box size="0.012 0.186 0.184" /></geometry>
+        </collision>
+        <collision name="${name}_front">
+            <origin xyz="-0.4247 ${y} 0.342" rpy="0 0 0" />
+            <geometry><box size="0.012 0.186 0.184" /></geometry>
+        </collision>
+        <collision name="${name}_left">
+            <origin xyz="-0.5117 ${y + 0.087} 0.342" rpy="0 0 0" />
+            <geometry><box size="0.186 0.012 0.184" /></geometry>
+        </collision>
+        <collision name="${name}_right">
+            <origin xyz="-0.5117 ${y - 0.087} 0.342" rpy="0 0 0" />
+            <geometry><box size="0.186 0.012 0.184" /></geometry>
+        </collision>
+    </xacro:macro>
 
     <link name="base_footprint" />
 
     <joint name="base_footprint_joint" type="fixed">
         <parent link="base_footprint" />
         <child link="base_link" />
-        <origin xyz="-0.2887 0.1505 0" rpy="0 0 0" />
+        <!-- base_footprint sits at the wheel centre (the skid-steer rotation centre),
+             which is where diff_drive_controller's odometry is computed. -->
+        <origin xyz="0.2887 -0.2800 0" rpy="0 0 0" />
     </joint>
 
     <link name="base_link">
@@ -30,13 +59,40 @@
             </geometry>
             <material name="military_green" />
         </visual>
-        <collision>
-            <origin xyz="0 0 0" rpy="0 0 0" />
-            <geometry>
-                <mesh filename="package://cika_description/meshes/base_link.stl"
-                    scale="0.001 0.001 0.001" />
-            </geometry>
+        <!-- Collision uses primitives: the 207k-triangle mesh made physics run at
+             ~0.3% real time. Boxes measured from base_link.stl (base_link frame). -->
+        <!-- The chassis is two boxes: the front section under the arm is lower
+             (~0.157 m). One full-height box overlapped the turntable and jammed the arm. -->
+        <collision name="chassis_rear">
+            <origin xyz="-0.405 0.280 0.131" rpy="0 0 0" />
+            <geometry><box size="0.310 0.388 0.178" /></geometry>
         </collision>
+        <collision name="chassis_front">
+            <origin xyz="-0.125 0.280 0.096" rpy="0 0 0" />
+            <geometry><box size="0.250 0.388 0.108" /></geometry>
+        </collision>
+        <collision name="rear_deck">
+            <origin xyz="-0.4385 0.280 0.235" rpy="0 0 0" />
+            <geometry><box size="0.307 0.626 0.030" /></geometry>
+        </collision>
+        <!-- Camera mast: a gate of two 3 cm posts and a crossbar. The arm reaches the
+             bins leaning back past it, so a solid box here blocked every drop pose. -->
+        <collision name="camera_mast_left">
+            <origin xyz="-0.5147 0.405 0.4545" rpy="0 0 0" />
+            <geometry><box size="0.030 0.030 0.445" /></geometry>
+        </collision>
+        <collision name="camera_mast_right">
+            <origin xyz="-0.5147 0.155 0.4545" rpy="0 0 0" />
+            <geometry><box size="0.030 0.030 0.445" /></geometry>
+        </collision>
+        <collision name="camera_mast_top">
+            <origin xyz="-0.5147 0.280 0.657" rpy="0 0 0" />
+            <geometry><box size="0.030 0.280 0.040" /></geometry>
+        </collision>
+        <!-- The two waste bins on the rear deck (the deck is their floor): inner
+             0.16 x 0.16 m, rim at z 0.434. bin_1 is on the left (+y), bin_2 on the right. -->
+        <xacro:bin_walls name="bin_1" y="0.513" />
+        <xacro:bin_walls name="bin_2" y="0.047" />
     </link>
 
     <link name="lidar_1">
@@ -115,11 +171,9 @@
             <material name="black" />
         </visual>
         <collision>
-            <origin xyz="0.099911 -0.098464 -0.095987" rpy="0 0 0" />
-            <geometry>
-                <mesh filename="package://cika_description/meshes/right_front_wheel_1.stl"
-                    scale="0.001 0.001 0.001" />
-            </geometry>
+            <!-- cylinder instead of the 33k-triangle mesh; axis along the joint (y) -->
+            <origin xyz="0 -0.025 0" rpy="1.5708 0 0" />
+            <geometry><cylinder radius="0.096" length="0.100" /></geometry>
         </collision>
     </link>
 
@@ -139,11 +193,9 @@
             <material name="black" />
         </visual>
         <collision>
-            <origin xyz="0.47736 -0.098484 -0.095987" rpy="0 0 0" />
-            <geometry>
-                <mesh filename="package://cika_description/meshes/right_back_wheel_1.stl"
-                    scale="0.001 0.001 0.001" />
-            </geometry>
+            <!-- cylinder instead of the 33k-triangle mesh; axis along the joint (y) -->
+            <origin xyz="0 -0.025 0" rpy="1.5708 0 0" />
+            <geometry><cylinder radius="0.096" length="0.100" /></geometry>
         </collision>
     </link>
 
@@ -163,11 +215,9 @@
             <material name="black" />
         </visual>
         <collision>
-            <origin xyz="0.100089 -0.461484 -0.095987" rpy="0 0 0" />
-            <geometry>
-                <mesh filename="package://cika_description/meshes/left_front_wheel_1.stl"
-                    scale="0.001 0.001 0.001" />
-            </geometry>
+            <!-- cylinder instead of the 33k-triangle mesh; axis along the joint (y) -->
+            <origin xyz="0 0.025 0" rpy="1.5708 0 0" />
+            <geometry><cylinder radius="0.096" length="0.100" /></geometry>
         </collision>
     </link>
 
@@ -187,11 +237,9 @@
             <material name="black" />
         </visual>
         <collision>
-            <origin xyz="0.47736 -0.461484 -0.095987" rpy="0 0 0" />
-            <geometry>
-                <mesh filename="package://cika_description/meshes/left_back_wheel_1.stl"
-                    scale="0.001 0.001 0.001" />
-            </geometry>
+            <!-- cylinder instead of the 33k-triangle mesh; axis along the joint (y) -->
+            <origin xyz="0 0.025 0" rpy="1.5708 0 0" />
+            <geometry><cylinder radius="0.096" length="0.100" /></geometry>
         </collision>
     </link>
 
@@ -455,7 +503,7 @@
         <parent link="arm_bottom_1" />
         <child link="turntable_1" />
         <axis xyz="-0.0 0.0 1.0" />
-        <limit upper="6.28319" lower="0.0" effort="100" velocity="100" />
+        <limit upper="${6.28319 + m}" lower="${0.0 - m}" effort="100" velocity="100" />
     </joint>
 
     <joint name="lower_arm_1_joint" type="revolute">
@@ -463,7 +511,7 @@
         <parent link="turntable_1" />
         <child link="lower_arm_1" />
         <axis xyz="-0.0 1.0 -0.0" />
-        <limit upper="3.141593" lower="0.0" effort="100" velocity="100" />
+        <limit upper="${3.141593 + m}" lower="${0.0 - m}" effort="100" velocity="100" />
     </joint>
 
     <joint name="center_arm_1_joint" type="revolute">
@@ -471,7 +519,7 @@
         <parent link="lower_arm_1" />
         <child link="center_arm_1" />
         <axis xyz="0.0 -1.0 0.0" />
-        <limit upper="0.0" lower="-1.570796" effort="100" velocity="100" />
+        <limit upper="${0.0 + m}" lower="${-1.570796 - m}" effort="100" velocity="100" />
     </joint>
 
     <joint name="upper_arm_1_joint" type="revolute">
@@ -479,7 +527,7 @@
         <parent link="center_arm_1" />
         <child link="upper_arm_1" />
         <axis xyz="-0.0 1.0 -0.0" />
-        <limit upper="0.0" lower="-3.141593" effort="100" velocity="100" />
+        <limit upper="${0.0 + m}" lower="${-3.141593 - m}" effort="100" velocity="100" />
     </joint>
 
     <joint name="gripper_mount_1_joint" type="revolute">
@@ -487,7 +535,7 @@
         <parent link="upper_arm_1" />
         <child link="gripper_mount_1" />
         <axis xyz="0.996195 -0.0 0.087156" />
-        <limit upper="3.141593" lower="0.0" effort="100" velocity="100" />
+        <limit upper="${3.141593 + m}" lower="${0.0 - m}" effort="100" velocity="100" />
     </joint>
 
     <joint name="right_gripper_1_joint" type="revolute">
@@ -495,7 +543,7 @@
         <parent link="gripper_mount_1" />
         <child link="right_gripper_1" />
         <axis xyz="-0.085832 -0.173648 0.98106" />
-        <limit upper="0.0" lower="-3.142" effort="100" velocity="100" />
+        <limit upper="${0.0 + m}" lower="${-3.142 - m}" effort="100" velocity="100" />
         <mimic joint="left_gripper_1_joint" multiplier="-1.0" />
     </joint>
 
@@ -504,7 +552,7 @@
         <parent link="gripper_mount_1" />
         <child link="left_gripper_1" />
         <axis xyz="-0.085832 -0.173648 0.98106" />
-        <limit upper="3.142" lower="0.0" effort="100" velocity="100" />
+        <limit upper="${3.142 + m}" lower="${0.0 - m}" effort="100" velocity="100" />
     </joint>
 
     <ros2_control name="CikaSystem" type="system">
@@ -584,6 +632,12 @@
             <state_interface name="velocity" />
         </joint>
         <joint name="right_gripper_1_joint">
+            <!-- gz_ros2_control (Humble) only mirrors a joint declared as mimic here;
+                 the URDF <mimic> tag alone leaves the right jaw still in sim. -->
+            <xacro:if value="$(arg use_sim)">
+                <param name="mimic">left_gripper_1_joint</param>
+                <param name="multiplier">-1</param>
+            </xacro:if>
             <command_interface name="position" />
             <state_interface name="position" />
             <state_interface name="velocity" />

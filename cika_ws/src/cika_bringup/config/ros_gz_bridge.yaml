@@ -18,12 +18,7 @@
   gz_type_name: ignition.msgs.Odometry
   direction: GZ_TO_ROS
 
-# Joint states
-- ros_topic_name: /joint_states
-  gz_topic_name: /world/warehouse_world/model/cika/joint_state  
-  ros_type_name: sensor_msgs/msg/JointState
-  gz_type_name: ignition.msgs.Model
-  direction: GZ_TO_ROS
+# Joint states come from joint_state_broadcaster (ros2_control), not the bridge.
 
 # LiDAR
 - ros_topic_name: /scan_raw
@@ -70,3 +65,73 @@
   ros_type_name: sensor_msgs/msg/Imu
   gz_type_name: ignition.msgs.IMU
   direction: GZ_TO_ROS
+
+# Sim only: poses of every moving model (waste objects, robot), Gazebo ground truth.
+# Used by sim_waste_detector and sim_grasp_attacher.
+- ros_topic_name: /sim/dynamic_poses
+  gz_topic_name: /world/warehouse_world/dynamic_pose/info
+  ros_type_name: tf2_msgs/msg/TFMessage
+  gz_type_name: ignition.msgs.Pose_V
+  direction: GZ_TO_ROS
+
+# Sim only: attach/detach a held object (DetachableJoint plugins in cika.gazebo)
+- ros_topic_name: /cika/grasp/waste_can_1/attach
+  gz_topic_name: /cika/grasp/waste_can_1/attach
+  ros_type_name: std_msgs/msg/Empty
+  gz_type_name: ignition.msgs.Empty
+  direction: ROS_TO_GZ
+- ros_topic_name: /cika/grasp/waste_can_1/detach
+  gz_topic_name: /cika/grasp/waste_can_1/detach
+  ros_type_name: std_msgs/msg/Empty
+  gz_type_name: ignition.msgs.Empty
+  direction: ROS_TO_GZ
+- ros_topic_name: /cika/grasp/waste_can_2/attach
+  gz_topic_name: /cika/grasp/waste_can_2/attach
+  ros_type_name: std_msgs/msg/Empty
+  gz_type_name: ignition.msgs.Empty
+  direction: ROS_TO_GZ
+- ros_topic_name: /cika/grasp/waste_can_2/detach
+  gz_topic_name: /cika/grasp/waste_can_2/detach
+  ros_type_name: std_msgs/msg/Empty
+  gz_type_name: ignition.msgs.Empty
+  direction: ROS_TO_GZ
+- ros_topic_name: /cika/grasp/waste_can_3/attach
+  gz_topic_name: /cika/grasp/waste_can_3/attach
+  ros_type_name: std_msgs/msg/Empty
+  gz_type_name: ignition.msgs.Empty
+  direction: ROS_TO_GZ
+- ros_topic_name: /cika/grasp/waste_can_3/detach
+  gz_topic_name: /cika/grasp/waste_can_3/detach
+  ros_type_name: std_msgs/msg/Empty
+  gz_type_name: ignition.msgs.Empty
+  direction: ROS_TO_GZ
+- ros_topic_name: /cika/grasp/waste_carton_1/attach
+  gz_topic_name: /cika/grasp/waste_carton_1/attach
+  ros_type_name: std_msgs/msg/Empty
+  gz_type_name: ignition.msgs.Empty
+  direction: ROS_TO_GZ
+- ros_topic_name: /cika/grasp/waste_carton_1/detach
+  gz_topic_name: /cika/grasp/waste_carton_1/detach
+  ros_type_name: std_msgs/msg/Empty
+  gz_type_name: ignition.msgs.Empty
+  direction: ROS_TO_GZ
+- ros_topic_name: /cika/grasp/waste_carton_2/attach
+  gz_topic_name: /cika/grasp/waste_carton_2/attach
+  ros_type_name: std_msgs/msg/Empty
+  gz_type_name: ignition.msgs.Empty
+  direction: ROS_TO_GZ
+- ros_topic_name: /cika/grasp/waste_carton_2/detach
+  gz_topic_name: /cika/grasp/waste_carton_2/detach
+  ros_type_name: std_msgs/msg/Empty
+  gz_type_name: ignition.msgs.Empty
+  direction: ROS_TO_GZ
+- ros_topic_name: /cika/grasp/waste_nonrecyclable_1/attach
+  gz_topic_name: /cika/grasp/waste_nonrecyclable_1/attach
+  ros_type_name: std_msgs/msg/Empty
+  gz_type_name: ignition.msgs.Empty
+  direction: ROS_TO_GZ
+- ros_topic_name: /cika/grasp/waste_nonrecyclable_1/detach
+  gz_topic_name: /cika/grasp/waste_nonrecyclable_1/detach
+  ros_type_name: std_msgs/msg/Empty
+  gz_type_name: ignition.msgs.Empty
+  direction: ROS_TO_GZ

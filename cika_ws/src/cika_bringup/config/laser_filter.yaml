@@ -15,9 +15,9 @@ scan_to_scan_filter_chain:
       type: laser_filters/LaserScanPolygonFilter
       params:
         polygon_frame: base_footprint
-        # Lidar at (-0.327, 0.545), facing -x (rotated 180°).
-        # Self-hits at 0.25m forward land at x≈-0.58, y≈0.54.
-        # Box covers the robot body in the lidar's forward arc.
-        polygon: "[[-0.25, 0.70], [-0.65, 0.70], [-0.65, 0.35], [-0.25, 0.35]]"
+        # base_footprint = wheel centre. Body (from base_link.stl) spans
+        # x -0.32..0.29, y -0.33..0.33. Drop every return inside the body
+        # (arm at rest, camera mast) so they are not mapped as obstacles.
+        polygon: "[[0.32, 0.35], [-0.34, 0.35], [-0.34, -0.35], [0.32, -0.35]]"
         polygon_padding: 0.02
         invert: false

@@ -48,7 +48,7 @@ def generate_launch_description():
     )
 
     robot_description = ParameterValue(
-        Command(["xacro ", LaunchConfiguration("model")]),
+        Command(["xacro ", LaunchConfiguration("model"), " joint_limit_margin:=0.05"]),
         value_type=str,
     )
 
@@ -200,7 +200,8 @@ def generate_launch_description():
     laser_filter_node = Node(
         package="laser_filters",
         executable="scan_to_scan_filter_chain",
-        name="laser_filter",
+        # Keep the default node name: laser_filter.yaml is keyed on
+        # scan_to_scan_filter_chain, so renaming the node drops every filter.
         parameters=[laser_filter_yaml],
         remappings=[("scan", "/scan_raw"), ("scan_filtered", "/scan")],
         output="screen",
@@ -238,6 +239,15 @@ def generate_launch_description():
         )
     )
 
+    # Holds objects the gripper has closed on (DetachableJoint), and releases the
+    # objects Gazebo welds to the gripper at load. See sim_grasp_attacher.py.
+    sim_grasp_attacher = Node(
+        package="cika_bringup",
+        executable="sim_grasp_attacher",
+        parameters=[{"use_sim_time": True}],
+        output="screen",
+    )
+
     return LaunchDescription(
         [
             model_arg,
@@ -255,5 +265,6 @@ def generate_launch_description():
             joy_ps5_teleop_node,
             delay_joint_state_broadcaster_after_spawn,
             delayed_controllers,
+            sim_grasp_attacher,
         ]
     )
